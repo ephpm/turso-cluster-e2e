@@ -1,0 +1,30 @@
+# Slim runtime image for the cluster-e2e demo.
+#
+# We *don't* build ePHPm in-container here — the fixture depends on
+# temporary local patches to two sibling repos (litewire path + turso
+# fork), so an in-tree Cargo build wouldn't reproduce. Instead the
+# operator (or scripts/build-binary.sh) builds ./bin/ephpm on the host
+# under WSL/Linux and this Dockerfile just wraps it with tini and the
+# docroot.
+#
+# Base: debian:13-slim (trixie, glibc 2.41). The ePHPm binary is
+# built on glibc 2.28 (AlmaLinux 8 manylinux baseline) so any
+# glibc >= 2.28 runtime works; trixie is fine.
+FROM debian:13-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tini ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY bin/ephpm /usr/local/bin/ephpm
+RUN chmod +x /usr/local/bin/ephpm
+
+# Docroot bind-mounted at run time; leave a stub directory in the
+# image so `--document_root` never resolves to a non-existent path if
+# the mount is omitted.
+RUN mkdir -p /var/www/html /var/lib/ephpm /etc/ephpm
+
+EXPOSE 8080 3306 8093/udp 8094 7947
+
+ENTRYPOINT ["tini", "--"]
+CMD ["ephpm", "serve", "--config", "/etc/ephpm/ephpm.toml"]

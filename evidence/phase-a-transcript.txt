@@ -1,0 +1,131 @@
+================================================================================
+Phase A verification: does tursodatabase/turso#7855 actually close the
+ePHPm incident (WordPress dbDelta silently losing writes after any
+pragma_table_info() read)?
+================================================================================
+
+Setup:
+  1. ephpm worktree on branch feat/turso-cdc-replication (PR #186).
+  2. litewire on fix/mysql-frontend-framework-compat (PR #11).
+  3. litewire Cargo.toml patched:
+       [patch.crates-io]
+       turso = { git = "https://github.com/luthermonson/turso",
+                 branch = "fix/pragma-vtab-txn-state" }
+     (This branch is upstream turso PR #7855 verbatim.)
+  4. litewire heal DISABLED:
+       fn sql_uses_pragma_tvf(_: &str) -> bool { false }
+     — without this, we're testing the heal instead of the upstream fix.
+  5. ephpm Cargo.toml [patch] block pointing litewire at the local
+     sibling checkout (so it picks up 3 + 4) AND the same turso pin.
+
+Every pin site carries the marker UPSTREAM_PENDING_7855 so we can
+`rg UPSTREAM_PENDING_7855` to find every hunk that needs unwinding
+once upstream #7855 lands + litewire#11 merges.
+
+Command:
+  $ cd C:/Users/luthe/litewire
+  $ CARGO_NET_GIT_FETCH_WITH_CLI=true cargo test -p litewire-turso
+
+Result: PASS (25 + 7 + 9 + 2 + 1 = 44 tests, zero failures).
+
+The load-bearing test is `pragma_tvf_read_does_not_poison_session`
+(line 431 of crates/litewire-turso/src/lib.rs). It's the incident
+scenario in code: connect A, CREATE TABLE anchor, SELECT name FROM
+pragma_table_info('anchor'), CREATE TABLE after_tvf, INSERT — then a
+fresh session B must be able to SELECT COUNT(*) FROM after_tvf and get
+1. With turso@main + heal-off it hangs/errors; with turso#7855 +
+heal-off it passes.
+
+Additional confirmation (from cross-crate runs):
+  cargo test -p litewire-backend -p litewire-translate
+    -> test result: ok. 192 passed; 0 failed
+  cargo test -p litewire-mysql
+    -> test result: ok. 20 passed; 0 failed
+
+VERDICT: YES. turso#7855 closes the ePHPm incident. The litewire heal
+in crates/litewire-turso/src/lib.rs `sql_uses_pragma_tvf()` can be
+removed the day #7855 merges upstream.
+
+================================================================================
+Raw `cargo test -p litewire-turso` output follows.
+================================================================================
+
+     Running unittests src\lib.rs (target\debug\deps\litewire_turso-8a1f60896bd96e63.exe)
+
+running 25 tests
+test cdc::tests::record_null ... ok
+test cdc::tests::record_blob ... ok
+test cdc::tests::record_literal_0_and_1 ... ok
+test cdc::tests::record_truncated_body_errors ... ok
+test cdc::tests::record_int_and_text ... ok
+test cdc::tests::varint_single_byte ... ok
+test cdc::tests::varint_two_byte ... ok
+test tests::vacuum_rejected_with_clear_error ... ok
+test tests::execute_error_on_bad_sql ... ok
+test tests::query_error_on_bad_sql ... ok
+test tests::query_with_alias ... ok
+test tests::describe_columns_returns_decltypes ... ok
+test tests::empty_table_query ... ok
+test tests::blob_roundtrip ... ok
+test tests::per_conn_shared_memory_visibility ... ok
+test tests::column_names_preserved ... ok
+test tests::multiple_params ... ok
+test tests::types_roundtrip ... ok
+test tests::per_conn_rollback_stays_local ... ok
+test tests::null_handling ... ok
+test tests::per_conn_transaction_isolation ... ok
+test tests::basic_crud ... ok
+test tests::affected_rows_count ... ok
+test tests::pragma_tvf_read_does_not_poison_session ... ok
+test tests::per_conn_concurrent_readers ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests\cdc_ddl_capture.rs (target\debug\deps\cdc_ddl_capture-7b01b85a876d2b7f.exe)
+
+running 7 tests
+test cdc_schema_is_v2 ... ok
+test insert_dml_emits_row_change_and_commit ... ok
+test commit_records_delimit_transactions ... ok
+test create_index_captured_in_cdc ... ok
+test alter_table_add_column_captured_in_cdc ... ok
+test create_table_captured_in_cdc ... ok
+test drop_table_captured_in_cdc ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\cdc_replication.rs (target\debug\deps\cdc_replication-f1869c741c1c86f7.exe)
+
+running 9 tests
+test factory_flag_enables_cdc_on_backend_connect ... ok
+test uncommitted_transaction_is_not_yielded ... ok
+test ddl_replicates_replica_can_read_the_table ... ok
+test watermark_starts_at_zero_and_advances_monotonically ... ok
+test tailer_resume_from_watermark_only_ships_new_batches ... ok
+test dml_update_replicates_new_value ... ok
+test dml_insert_replicates_row_values_match ... ok
+test dml_delete_replicates ... ok
+test apply_is_idempotent_across_replays ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests\litewire_basics.rs (target\debug\deps\litewire_basics-46882954a27a861c.exe)
+
+running 2 tests
+test two_sessions_do_not_share_transactions ... ok
+test wire_session_lifecycle ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\multi_factory_same_file.rs (target\debug\deps\multi_factory_same_file-0b891b365f78327a.exe)
+
+running 1 test
+test two_factories_on_same_file_can_coexist ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+   Doc-tests litewire_turso
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

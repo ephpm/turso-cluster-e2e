@@ -1,0 +1,42 @@
+# ePHPm cluster node B — same shape as node-a, different node_id and
+# gossip seed pointing at the peer.
+
+[server]
+listen = "0.0.0.0:8080"
+document_root = "/var/www/html"
+index_files = ["index.php", "index.html"]
+
+[server.request]
+trusted_hosts = ["*"]
+
+[server.metrics]
+enabled = true
+
+[php]
+mode = "fpm"
+max_execution_time = 60
+memory_limit = "256M"
+
+[db.sqlite]
+path = "/var/lib/ephpm/wordpress.db"
+engine = "turso"
+
+[db.sqlite.proxy]
+mysql_listen = "0.0.0.0:3306"
+
+[db.sqlite.replication]
+cdc_experimental = true
+
+[cluster]
+enabled = true
+bind = "0.0.0.0:8093"
+join = ["ephpm-a:8093"]
+node_id = "node-b"
+cluster_id = "cluster-e2e"
+secret = "cluster-e2e-secret-do-not-use-in-prod-b7e4d3f0"
+
+[cluster.kv]
+data_port = 7947
+
+[cluster.channel]
+listen = "0.0.0.0:8094"

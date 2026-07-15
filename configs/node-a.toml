@@ -1,0 +1,55 @@
+# ePHPm cluster node A (primary election candidate).
+#
+# All ports below are container-internal; host mappings are set at
+# `podman run` time in scripts/up.sh. Nodes address each other by their
+# podman-network DNS names (ephpm-a, ephpm-b).
+
+[server]
+listen = "0.0.0.0:8080"
+document_root = "/var/www/html"
+index_files = ["index.php", "index.html"]
+
+[server.request]
+trusted_hosts = ["*"]
+
+[server.metrics]
+enabled = true
+
+[php]
+# WordPress is stock CGI-style PHP; the fpm-shaped adapter is what our
+# CLI/adapter runs for other apps but the request semantics here are
+# vanilla request-per-thread.
+mode = "fpm"
+max_execution_time = 60
+memory_limit = "256M"
+
+[db.sqlite]
+path = "/var/lib/ephpm/wordpress.db"
+engine = "turso"
+
+[db.sqlite.proxy]
+# PHP inside the container connects to 127.0.0.1:3306 via pdo_mysql.
+mysql_listen = "0.0.0.0:3306"
+
+[db.sqlite.replication]
+# UPSTREAM_PENDING_7855: enables Turso CDC tail/apply once the pragma
+# TVF phantom-txn fix is in.
+cdc_experimental = true
+
+[cluster]
+enabled = true
+bind = "0.0.0.0:8093"
+join = ["ephpm-b:8093"]
+node_id = "node-a"
+cluster_id = "cluster-e2e"
+# Shared secret — same value on both nodes.
+secret = "cluster-e2e-secret-do-not-use-in-prod-b7e4d3f0"
+
+[cluster.kv]
+data_port = 7947
+
+[cluster.channel]
+# Cluster channel v1 — CDC replication + snapshot bootstrap ride
+# here. Defaults to gossip+1 if unset; we set it explicitly so the
+# host mapping is obvious.
+listen = "0.0.0.0:8094"

@@ -1,0 +1,15 @@
+================================================================================
+Phase C cluster bring-up + replication + failover transcript.
+
+STATUS AT PUBLICATION: pending. The build of the patched ePHPm binary is
+still running on the host that produced this fixture. Once bin/ephpm is
+in place, run:
+
+    ./scripts/up.sh
+    ./scripts/wp-install.sh
+    ./scripts/replicate-check.sh
+    ./scripts/failover.sh 2>&1 | tee -a evidence/phase-c-transcript.txt
+
+and paste the transcripts below. If any of them fail, follow the Phase D
+"honesty" rule — record the failure verbatim; do not paper it over.
+================================================================================

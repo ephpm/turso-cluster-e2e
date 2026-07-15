@@ -1,0 +1,36 @@
+# Every pin/patch that would need to be reversed once
+# tursodatabase/turso#7855 lands upstream AND ephpm/litewire#11 merges.
+# Grep for UPSTREAM_PENDING_7855 in ephpm + litewire to find every hit.
+
+# --- litewire/Cargo.toml (feat: `[patch.crates-io]` block, lines 78-80) ---
+# TEMP (verification of tursodatabase/turso#7855 - do not commit):
+[patch.crates-io]
+turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
+
+# --- litewire/crates/litewire-turso/src/lib.rs, line 346 ---
+# CURRENT (heal disabled):
+fn sql_uses_pragma_tvf(sql: &str) -> bool {
+    false // TEMP: heal disabled to verify upstream fix #7855
+}
+# ORIGINAL (heal enabled — the working workaround while #7855 is open):
+fn sql_uses_pragma_tvf(sql: &str) -> bool {
+    sql.to_ascii_lowercase().contains("pragma_")
+}
+
+# --- ephpm-worktrees/cluster-e2e/Cargo.toml (workspace root, added after `litewire = ...`) ---
+# UPSTREAM_PENDING_7855 — TEMPORARY PATCH BLOCK (DO NOT COMMIT to origin/main)
+[patch."https://github.com/ephpm/litewire.git"]
+litewire = { path = "../../litewire/crates/litewire" }
+
+[patch.crates-io]
+turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
+# --- end UPSTREAM_PENDING_7855 ---
+
+# --- what stays in place after unwind ---
+# 1. Bump `litewire = { rev = "..." }` in ephpm/Cargo.toml to the merge
+#    commit of litewire#11 on litewire main. Then `cargo update -p litewire`.
+# 2. Bump the pinned `turso = "=0.7.0"` in litewire/Cargo.toml to the
+#    first crates.io release of turso that includes #7855.
+# 3. Delete the whole `[patch.crates-io]` block in litewire/Cargo.toml.
+# 4. Delete the `sql_uses_pragma_tvf` function AND all its call sites
+#    in crates/litewire-turso/src/lib.rs — the heal is no longer needed.

@@ -1,0 +1,22 @@
+2026-07-15T19:37:07.630142Z  WARN ephpm_server::turso_cdc: starting EXPERIMENTAL Phase 2 CDC-native SQLite replication over the cluster channel. sqld is NOT spawned; replication uses litewire's turso_cdc stream. Turso engine remains Beta upstream ? do not use with data you cannot recreate. See site/content/roadmap/turso-engine.md and site/content/roadmap/cluster-channel.md. engine="turso" role=auto channel_listen=0.0.0.0:8094
+2026-07-15T19:37:07.631004Z  INFO ephpm_cluster::sqlite_election: elected as SQLite primary node_id=node-a
+2026-07-15T19:37:07.631035Z  INFO ephpm_cluster::sqlite_election: SQLite election: role changed old=Replica { primary_grpc_url: "" } new=Primary
+2026-07-15T19:37:07.635156Z  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
+2026-07-15T19:37:07.635165Z  INFO litewire_mysql: MySQL frontend listening listen=0.0.0.0:3306
+2026-07-15T19:37:07.635213Z  INFO ephpm_server::turso_cdc: CDC replication: role change detected new_role=Primary
+2026-07-15T19:37:07.635409Z  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
+2026-07-15T19:37:12.631323Z  INFO ephpm_cluster::sqlite_election: SQLite election: role changed old=Primary new=Replica { primary_grpc_url: "http://0.0.0.0:8094" }
+2026-07-15T19:37:12.631372Z ERROR ephpm_server::turso_cdc: CDC replica: primary address is not a valid SocketAddr: invalid socket address syntax primary=http://0.0.0.0:8094
+2026-07-15T19:37:12.631381Z  INFO ephpm_server::turso_cdc: CDC replication: role change detected new_role=Replica { primary_addr: 127.0.0.1:0 }
+2026-07-15T19:40:56.843737Z  WARN litewire_mysql::handler: SQL translation error: SQL parse error: sql parser error: Expected: end of statement, found: DEFAULT at Line: 1, Column: 29
+2026-07-15T19:41:59.888643Z  WARN ephpm_server::turso_cdc: starting EXPERIMENTAL Phase 2 CDC-native SQLite replication over the cluster channel. sqld is NOT spawned; replication uses litewire's turso_cdc stream. Turso engine remains Beta upstream ? do not use with data you cannot recreate. See site/content/roadmap/turso-engine.md and site/content/roadmap/cluster-channel.md. engine="turso" role=auto channel_listen=0.0.0.0:8094
+2026-07-15T19:41:59.889679Z  INFO ephpm_cluster::sqlite_election: elected as SQLite primary node_id=node-a
+2026-07-15T19:41:59.889715Z  INFO ephpm_cluster::sqlite_election: SQLite election: role changed old=Replica { primary_grpc_url: "" } new=Primary
+2026-07-15T19:41:59.900868Z  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
+2026-07-15T19:41:59.900886Z  INFO litewire_mysql: MySQL frontend listening listen=0.0.0.0:3306
+2026-07-15T19:41:59.900940Z  INFO ephpm_server::turso_cdc: CDC replication: role change detected new_role=Primary
+2026-07-15T19:41:59.900983Z  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
+2026-07-15T19:42:04.890400Z  INFO ephpm_cluster::sqlite_election: SQLite election: role changed old=Primary new=Replica { primary_grpc_url: "http://0.0.0.0:8094" }
+2026-07-15T19:42:04.890444Z ERROR ephpm_server::turso_cdc: CDC replica: primary address is not a valid SocketAddr: invalid socket address syntax primary=http://0.0.0.0:8094
+2026-07-15T19:42:04.890452Z  INFO ephpm_server::turso_cdc: CDC replication: role change detected new_role=Replica { primary_addr: 127.0.0.1:0 }
+

@@ -1,15 +1,156 @@
 ================================================================================
-Phase C cluster bring-up + replication + failover transcript.
+Phase C — actual bring-up transcript.
 
-STATUS AT PUBLICATION: pending. The build of the patched ePHPm binary is
-still running on the host that produced this fixture. Once bin/ephpm is
-in place, run:
+Host: Windows 11 + podman-machine (WSL2, podman 5.8.1).
+Build: bin/ephpm compiled from ephpm-worktrees/cluster-e2e (feat/turso-cdc-replication)
+       + local litewire (fix/mysql-frontend-framework-compat + heal-off) +
+       turso@fix/pragma-vtab-txn-state (upstream #7855).
+       All four UPSTREAM_PENDING_7855 marker sites applied. --no-sqld.
 
-    ./scripts/up.sh
-    ./scripts/wp-install.sh
-    ./scripts/replicate-check.sh
-    ./scripts/failover.sh 2>&1 | tee -a evidence/phase-c-transcript.txt
+================================================================================
+1. Cluster bring-up
+================================================================================
 
-and paste the transcripts below. If any of them fail, follow the Phase D
-"honesty" rule — record the failure verbatim; do not paper it over.
+$ podman ps --format "{{.Names}} {{.Status}} {{.Ports}}" | grep ephpm
+ephpm-a Up 8 seconds  0.0.0.0:13306->3306/tcp, 0.0.0.0:18100->8080/tcp, 7947/tcp, 8094/tcp, 8093/udp
+ephpm-b Up 7 seconds  0.0.0.0:13307->3306/tcp, 0.0.0.0:18200->8080/tcp, 7947/tcp, 8094/tcp, 8093/udp
+
+$ curl -s http://127.0.0.1:18100/_ephpm/health
+{"status":"ok"}
+$ curl -s http://127.0.0.1:18200/_ephpm/health
+{"status":"ok"}
+
+ephpm-a startup log (key lines):
+  INFO ephpm_cluster::node: gossip started node_id=node-a listen_addr=0.0.0.0:8093 seeds=["ephpm-b:8093"] encrypted=true
+  INFO ephpm_cluster::cluster_channel: cluster channel: listener bound (opt-in features active) listen_addr=0.0.0.0:8094 cdc=true
+  INFO ephpm_cluster::kv_data_plane: KV data plane listening addr=0.0.0.0:7947 encrypted=true
+  WARN ephpm_server::turso_cdc: starting EXPERIMENTAL Phase 2 CDC-native SQLite replication over the cluster channel...
+  INFO ephpm_cluster::sqlite_election: elected as SQLite primary node_id=node-a
+  INFO litewire_mysql: MySQL frontend listening listen=0.0.0.0:3306
+
+================================================================================
+2. WordPress install through node-a
+================================================================================
+
+$ podman run --rm --network cluster-e2e-net -v .../wp-html:/var/www/html \
+    -w /var/www/html --entrypoint bash docker.io/library/wordpress:cli -c \
+    "php -d memory_limit=512M /usr/local/bin/wp --allow-root core install \
+     --url=http://127.0.0.1:18100 --title='cluster-e2e demo' \
+     --admin_user=admin --admin_password=admin --admin_email=admin@example.com \
+     --skip-email"
+
+... two non-fatal SQL errors on transient-cleanup ...
+    WordPress database error SQLite error: near "a": syntax error for query
+    DELETE a, b FROM wp_options a, wp_options b WHERE a.option_name LIKE ...
+    (MySQL-specific multi-table DELETE syntax not translated by litewire)
+
+Success: WordPress installed successfully.
+
+$ php -d memory_limit=512M wp option get siteurl   # via node-a MySQL frontend
+http://127.0.0.1:18100
+
+$ curl -s -o /dev/null -w "HTTP %{http_code}\n" http://127.0.0.1:18100/
+HTTP 200
+
+*** WordPress install through node-a: WORKS. ***
+*** turso#7855 + heal-off is sufficient for dbDelta to complete. ***
+
+================================================================================
+3. Read the same siteurl via node-b: FAIL
+================================================================================
+
+$ wp config set DB_HOST 'ephpm-b:3306' --type=constant
+Success: Updated the constant 'DB_HOST' in the 'wp-config.php' file...
+
+$ php -d memory_limit=512M wp option get siteurl   # via node-b MySQL frontend
+Error: The site you have requested is not installed.
+Your table prefix is 'wp_'. Found installations with table prefix:
+  __turso_internal_seq___turso_internal_autoincrement_tu, tu, turso_cdc_.
+Or, run `wp core install` to create database tables.
+
+Only Turso's internal metadata tables exist on node-b. The WordPress
+tables that were created on node-a during install DID NOT replicate.
+
+================================================================================
+4. Why: two bugs surfaced in ephpm feat/turso-cdc-replication
+================================================================================
+
+a) Snapshot bootstrap is not implemented (documented as Phase 2.1 in
+   ephpm-server/src/turso_cdc.rs lines 66-72). A fresh replica joining
+   an already-populated primary starts with an empty DB and only sees
+   *forward* writes from the moment its cdc/default stream opens. To
+   demonstrate replication of forward writes, both databases have to
+   start from the same seed (out-of-band file copy, or start both nodes
+   before any writes happen).
+
+b) Even the forward path is broken today in the CDC-native mode
+   because:
+
+   b.1) `sqlite_election::ElectedRole::Replica { primary_grpc_url }`
+        is formatted as `http://<addr>` (line 101 and 162 of
+        sqlite_election.rs). This is fine for the sqld gRPC path.
+        But `turso_cdc::elected_to_role` parses that field as a raw
+        `SocketAddr` — which fails on the `http://` scheme. Observed
+        in the logs the moment node-a demoted itself to replica:
+
+        ERROR ephpm_server::turso_cdc: CDC replica: primary address
+          is not a valid SocketAddr: invalid socket address syntax
+          primary=http://0.0.0.0:8094
+
+        Falls back to a bogus 127.0.0.1:0 address that will never
+        connect. The replica loop then spins forever without
+        replicating.
+
+   b.2) The cluster channel advertise address is `channel.listen_addr()`
+        which returns the raw bind spec (`0.0.0.0:8094` in our config).
+        `0.0.0.0` is not a routable dial target from another node —
+        even if the SocketAddr parse worked, replicas would try to
+        connect to 0.0.0.0 (loopback of the wrong host).
+
+   b.3) Related bootstrap noise: the CDC tail loop starts before any
+        wire session has enabled `capture_data_changes_conn`, so
+        `SELECT ... FROM turso_cdc` fails with "no such table"
+        ~10 times per second until the first PHP request through
+        the wire frontend creates it.
+
+   Fixing b.1 and b.2 alone (make `turso_cdc::elected_to_role` accept
+   either a bare `SocketAddr` or a `http://<addr>` prefix, AND make
+   the advertise address a real routable name — probably the gossip
+   `advertise_addr` if we add one, or fall back to `<container name>:port`)
+   would enable forward replication and let the rest of Phase C run.
+
+================================================================================
+5. Failover test: not run
+================================================================================
+
+Since forward replication doesn't yet work in this configuration, the
+kill-primary test would be measuring a broken system. Not run.
+
+================================================================================
+6. What Phase A already proved (as a reminder)
+================================================================================
+
+- litewire-turso pragma-then-write regression test passes with heal
+  off + turso#7855 applied (evidence/phase-a-transcript.txt).
+- WordPress `core install` DID complete on the primary — an end-to-end
+  proof that the pragma-TVF phantom-txn incident is closed by #7855.
+  dbDelta writes are committed and visible immediately; a follow-up
+  `wp option get siteurl` returns the installed value.
+
+================================================================================
+VERDICT
+================================================================================
+
+Phase A: PASS (definitive) — turso#7855 closes the ePHPm incident.
+Phase B: PASS — cluster of two ephpm containers boots, elects a primary,
+                stands up MySQL wire + HTTP + cluster channel + KV plane.
+Phase C: PARTIAL — WordPress installs on the primary (pragma-TVF fix
+                   confirmed at the app layer), but data does NOT
+                   replicate to the replica in this configuration. See
+                   §4 for the two concrete bugs (address encoding
+                   mismatch + wildcard advertise) that block forward
+                   replication. Snapshot bootstrap for an initially-
+                   empty replica is a separately known Phase 2.1 gap.
+Phase D: See README §"Phase D — honesty checklist". The two turso_cdc
+         bugs above are added to it below.
 ================================================================================

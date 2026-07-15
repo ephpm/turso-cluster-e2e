@@ -1,0 +1,51 @@
+2026-07-15T19:37:02.525017Z  INFO ephpm: starting ePHPm listen=0.0.0.0:8080 document_root=/var/www/html
+2026-07-15T19:37:02.526039Z  INFO ephpm: autotune (serve): cpu_quota=unlimited mem=15989MiB (system-total) -> workers=24[host_parallelism] opcache.memory_consumption=512MB memory_limit=642M interned=32MB jit_buffer=64MB (buffer-only, jit off) max_files=20000 realpath=16M/ttl=600 validate_timestamps=0 assertions=-1
+2026-07-15T19:37:02.526064Z  INFO ephpm: opcache timestamp validation OFF (serve mode); code changes require `ephpm deploy` or `ephpm cache reset`
+2026-07-15T19:37:02.526069Z  WARN ephpm: opcache timestamp validation is OFF but the RESP listener is disabled ([kv.redis_compat] enabled = false) ? `ephpm deploy` / `ephpm cache reset` cannot reach this server, so cached code can only be refreshed by restarting. Enable the RESP listener, or set [php] opcache_validate_timestamps = true.
+2026-07-15T19:37:02.542706Z  INFO ephpm_php: PHP runtime initialized (libphp linked)
+2026-07-15T19:37:02.547978Z  INFO ephpm_php: KV store wired to PHP native functions
+2026-07-15T19:37:07.629896Z  INFO ephpm_cluster::node: gossip started node_id=node-a listen_addr=0.0.0.0:8093 seeds=["ephpm-b:8093"] cluster_id=cluster-e2e encrypted=true
+2026-07-15T19:37:07.629955Z  INFO ephpm_server: cluster gossip started node_id=node-a cluster_id=cluster-e2e
+2026-07-15T19:37:07.630007Z  INFO ephpm_server: clustered KV replicator installed on local Store small_key_threshold=512 replication_factor=2 replication_mode=async
+2026-07-15T19:37:07.630040Z  INFO ephpm_cluster::cluster_channel: cluster channel: listener bound (opt-in features active) listen_addr=0.0.0.0:8094 cdc=true
+2026-07-15T19:37:07.630061Z  INFO ephpm_server::router: [opcache] cluster_invalidation enabled ? watching opcache:version:<vhost> cluster_enabled=true
+2026-07-15T19:37:07.630058Z  INFO ephpm_cluster::kv_data_plane: KV data plane listening addr=0.0.0.0:7947 encrypted=true
+2026-07-15T19:37:07.630127Z  INFO ephpm_server: HTTP listening addr=0.0.0.0:8080
+2026-07-15T19:37:07.630142Z  WARN ephpm_server::turso_cdc: starting EXPERIMENTAL Phase 2 CDC-native SQLite replication over the cluster channel. sqld is NOT spawned; replication uses litewire's turso_cdc stream. Turso engine remains Beta upstream ? do not use with data you cannot recreate. See site/content/roadmap/turso-engine.md and site/content/roadmap/cluster-channel.md. engine="turso" role=auto channel_listen=0.0.0.0:8094
+2026-07-15T19:37:07.631004Z  INFO ephpm_cluster::sqlite_election: elected as SQLite primary node_id=node-a
+2026-07-15T19:37:07.631035Z  INFO ephpm_cluster::sqlite_election: SQLite election: role changed old=Replica { primary_grpc_url: "" } new=Primary
+2026-07-15T19:37:07.635016Z  INFO ephpm_server::turso_cdc: SQLite MySQL wire protocol enabled (CDC-replicated Turso) listen=0.0.0.0:3306
+2026-07-15T19:37:07.635156Z  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
+2026-07-15T19:37:07.635165Z  INFO litewire_mysql: MySQL frontend listening listen=0.0.0.0:3306
+2026-07-15T19:37:07.635213Z  INFO ephpm_server::turso_cdc: CDC replication: role change detected new_role=Primary
+2026-07-15T19:37:07.635409Z  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
+2026-07-15T19:37:07.636424Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.637419Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.738045Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.738120Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.839472Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.839484Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.940996Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:07.940996Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.042572Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.042572Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.144036Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.144059Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.246696Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.246696Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.347145Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.347145Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.448693Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.448693Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.549295Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.549294Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.650242Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.650243Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.751649Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.751649Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.852110Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.852113Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.953654Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:08.953654Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+2026-07-15T19:37:09.054134Z ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error: Parse error: no such table: turso_cdc
+

@@ -116,19 +116,59 @@ Ports are chosen to avoid ports the ephemerd runner fleet already claims
 
 Evidence transcript: [evidence/phase-c-transcript.txt](./evidence/phase-c-transcript.txt).
 
-Phase C results *(to be filled in on the first full run)*:
+Phase C results (actual, from the first end-to-end run):
 
 | Test | Result | Notes |
 |------|--------|-------|
-| `wp option get siteurl` | | node-a vs node-b agreement |
-| single `wp post create` on A → visible on B | | replication lag |
-| 100 posts on A, sampled on B | | p50, p99 lag |
-| `wp core install` from node-a full run | | did dbDelta survive replication? |
-| Laravel `php artisan migrate` on A | | schema on B? |
-| `podman kill ephpm-a` → node-b accepts a write | | failover window |
-| Restart node-a, catch up as replica | | eventual convergence |
+| Both nodes boot, gossip, elect primary | PASS | node-a wins on lowest-ordinal |
+| MySQL wire + HTTP + KV data plane + cluster channel bind | PASS | node-a and node-b |
+| `wp core install` from node-a (dbDelta writes commit) | **PASS** | proves turso#7855 closes the incident at the app layer |
+| `wp option get siteurl` via node-a | PASS | returns `http://127.0.0.1:18100` |
+| `wp option get siteurl` via node-b | **FAIL** | node-b's DB is empty; only turso internal tables |
+| Post created on A visible on B | not run | prerequisite (replication) is broken |
+| 100-write lag histogram | not run | same |
+| Laravel `artisan migrate` | not run | same |
+| Kill-primary failover | not run | same |
+
+Root causes for the FAIL — three concrete bugs in
+`ephpm/feat/turso-cdc-replication` (PR #186) that this exercise
+surfaced. See [phase-c-transcript.txt §4](./evidence/phase-c-transcript.txt)
+for the log evidence:
+
+1. **Snapshot bootstrap missing.** Documented gap (Phase 2.1 reserves
+   the `snapshot/` stream prefix but nothing writes to it yet). A
+   replica joining an already-populated primary starts empty.
+2. **Address encoding mismatch.** `sqlite_election` emits primary
+   addresses as `http://<addr>` (a URL — fits the sqld gRPC path).
+   `turso_cdc::elected_to_role` parses that field as a raw `SocketAddr`
+   and fails at the `http://` scheme. Even forward replication never
+   opens a stream.
+3. **Wildcard advertise address.** The cluster channel advertises its
+   `listen_addr()` verbatim (`0.0.0.0:8094`), which isn't a routable
+   dial target from a peer. Needs a real advertise field (like the
+   gossip layer already has).
+
+None of these are papered over. If (2) and (3) get fixed AND both
+nodes start empty simultaneously (so no snapshot bootstrap is needed),
+forward CDC replication should work — that's the next test cycle for
+this fixture. Until then this repo stands as an honest reproducer of
+the current state.
 
 ## Phase D — honesty checklist
+
+**Additions from the actual Phase C run** (see phase-c-transcript.txt §4):
+
+0. Two bootstrap bugs in `turso_cdc.rs` block forward CDC replication
+   today — address parse mismatch (`http://` vs `SocketAddr`) and
+   wildcard advertise (`0.0.0.0`). Both are fixable in ephpm without
+   touching litewire or turso. Neither is a design flaw, both are
+   plumbing.
+0.5. The primary CDC tail loop starts before any wire session has
+   created the `turso_cdc` table, spamming "no such table" ERROR
+   logs ~10/s until the first PHP request lands. Cosmetic (the loop
+   recovers) but user-hostile.
+
+**Original list (still applicable to the design as a whole):**
 
 Everything below is a real limitation of this stack today. None of these
 are papered over.

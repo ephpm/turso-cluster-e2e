@@ -368,3 +368,7 @@ BUILDING.md          how the temp patches are applied and how to unwind
 MIT. This is a demonstration fixture; the interesting code is upstream
 in [ephpm/ephpm](https://github.com/ephpm/ephpm) and
 [ephpm/litewire](https://github.com/ephpm/litewire).
+
+---
+
+*Assembled by Claude Fable.*

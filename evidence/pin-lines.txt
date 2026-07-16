@@ -2,12 +2,22 @@
 # tursodatabase/turso#7855 lands upstream AND ephpm/litewire#11 merges.
 # Grep for UPSTREAM_PENDING_7855 in ephpm + litewire to find every hit.
 #
+# STATUS 2026-07-16: BOTH upstream gates closed.
+#   - turso#7855 MERGED -> pins moved from the fork branch to the
+#     immutable upstream main merge commit f2ba5a2b69f6c23bc7cc63ce66bc31925de23ce0.
+#     Verified: 44 litewire-turso tests (incl. the incident regression)
+#     pass on the upstream rev with the heal off.
+#   - litewire#11 MERGED as 699e634 on litewire main.
+# Remaining unwind waits only on a turso crates.io release containing
+# f2ba5a2 (steps 2-5 in "what stays in place after unwind" below).
+#
 # THIS FIXTURE ADDS TO the picture below. See "In-fixture" section.
 
 # --- litewire/Cargo.toml (feature: `[patch.crates-io]` block, appended) ---
 # TEMP (verification of tursodatabase/turso#7855 - do not commit):
+# (post-merge: re-pinned from luthermonson/turso@fix/pragma-vtab-txn-state)
 [patch.crates-io]
-turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
+turso = { git = "https://github.com/tursodatabase/turso", rev = "f2ba5a2b69f6c23bc7cc63ce66bc31925de23ce0" }
 
 # --- litewire/crates/litewire-turso/src/lib.rs, line 346 ---
 # CURRENT (heal disabled — the "does #7855 actually close our incident?" test):
@@ -25,7 +35,7 @@ fn sql_uses_pragma_tvf(sql: &str) -> bool {
 litewire = { path = "../../litewire/crates/litewire" }
 
 [patch.crates-io]
-turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
+turso = { git = "https://github.com/tursodatabase/turso", rev = "f2ba5a2b69f6c23bc7cc63ce66bc31925de23ce0" }
 # --- end UPSTREAM_PENDING_7855 ---
 
 # --- ephpm-worktrees/cluster-e2e (checked out to feat/turso-cdc-replication @ 41a3726) ---

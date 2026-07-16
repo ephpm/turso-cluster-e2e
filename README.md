@@ -99,6 +99,14 @@ suite plus WordPress `wp core install` end-to-end.
 primary through both modes (see `evidence/phase-a-transcript.txt` and
 `evidence/phase-c-transcript.txt` §2).
 
+**Update 2026-07-16: #7855 merged upstream.** The pin has moved from the
+fork branch to the immutable upstream main merge commit
+`tursodatabase/turso@f2ba5a2`, and the litewire-turso suite (44 tests,
+incl. `pragma_tvf_read_does_not_poison_session`) re-passes on that rev
+with the heal still off. litewire#11 also merged (`699e634`). Remaining
+unwind waits only on a turso crates.io release containing the fix — see
+[BUILDING.md](./BUILDING.md).
+
 ## Phase B — bring up the cluster
 
 `scripts/up.sh <mode>` creates a `/24` podman network at 10.89.42.0/24,

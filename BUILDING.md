@@ -14,7 +14,9 @@ show the incident is closed once those patches land upstream.
    you're building against an older commit of the branch, forward
    replication will silently never open.
 2. **litewire** on branch `fix/mysql-frontend-framework-compat`
-   (ephpm/litewire PR #11) — nine WordPress/Laravel MySQL wire-compat gaps.
+   (ephpm/litewire PR #11 — **MERGED** 2026-07-16 as `699e634`; the branch
+   pin can move to litewire `main` at the next rebuild) — nine
+   WordPress/Laravel MySQL wire-compat gaps.
 3. **litewire** local edit disabling the pragma-TVF heal:
    ```
    crates/litewire-turso/src/lib.rs:346  fn sql_uses_pragma_tvf(sql: &str) -> bool { false }
@@ -22,10 +24,16 @@ show the incident is closed once those patches land upstream.
    With the heal on we can't tell if #7855 actually fixes anything; with
    it off, `pragma_tvf_read_does_not_poison_session` becomes the incident
    regression test.
-4. **turso** engine pinned to `luthermonson/turso@fix/pragma-vtab-txn-state`
-   via `[patch.crates-io]` — this is upstream `tursodatabase/turso#7855`
+4. **turso** engine pinned via `[patch.crates-io]` to the upstream main
+   merge commit of `tursodatabase/turso#7855`
    ("core/vdbe: close vtab cursors before transaction finalization",
-   fixes #7466).
+   fixes #7466 — **MERGED** upstream 2026-07-16):
+   `tursodatabase/turso@f2ba5a2b69f6c23bc7cc63ce66bc31925de23ce0`.
+   Originally this pointed at the fork branch
+   `luthermonson/turso@fix/pragma-vtab-txn-state`; re-pinned to the
+   immutable upstream rev post-merge. Verified: all 44 litewire-turso
+   tests (incl. the incident regression) pass on the upstream rev with
+   the heal off.
 
 All four sites carry the marker `UPSTREAM_PENDING_7855` so an `rg`
 across ephpm + litewire finds every pin at unwind time.
@@ -40,7 +48,7 @@ across ephpm + litewire finds every pin at unwind time.
 litewire = { path = "../../litewire/crates/litewire" }
 
 [patch.crates-io]
-turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
+turso = { git = "https://github.com/tursodatabase/turso", rev = "f2ba5a2b69f6c23bc7cc63ce66bc31925de23ce0" }
 ```
 
 The path patch resolves to `C:/Users/luthe/litewire/` on this box, which
@@ -68,11 +76,21 @@ Time budget on a decent laptop: ~20-40 min from a cold cache
 (downloads: PHP SDK ~90 MB + sqld v0.24.32 + turso source pull; then a
 full release build with `lto = "fat"`).
 
-## Unwinding when #7855 lands
+## Unwinding (status as of 2026-07-16)
+
+Both upstream gates are now closed:
+
+- `tursodatabase/turso#7855` merged → the turso pin now points at the
+  upstream main rev `f2ba5a2` instead of the fork branch. Final unwind
+  (delete the `[patch.crates-io]` block entirely + permanently remove
+  the `sql_uses_pragma_tvf` heal from litewire) waits on the first
+  turso crates.io release containing `f2ba5a2`.
+- `ephpm/litewire#11` merged as `699e634` → bump the `litewire` git rev
+  in `ephpm/Cargo.toml` to that commit (or later main) and drop the
+  litewire path-patch.
 
 ```
 rg UPSTREAM_PENDING_7855
 ```
 
-Remove each hit. Bump the `litewire` git rev in `ephpm/Cargo.toml` to
-the merge commit of litewire#11. `cargo update -p turso -p litewire`.
+Remove each remaining hit, then `cargo update -p turso -p litewire`.

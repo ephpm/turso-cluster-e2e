@@ -1,0 +1,9 @@
+mode=turso-cdc
+iter=1
+concurrency=16
+posts_per_client=5
+total_posts=80
+write_ms=412031
+write_rps=0.19
+replica_catchup_ms=4608
+visible_on_replica=80

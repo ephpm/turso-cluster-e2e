@@ -7,7 +7,12 @@ show the incident is closed once those patches land upstream.
 ## The pin scheme (unwind markers: `UPSTREAM_PENDING_7855`)
 
 1. **ephpm** on branch `feat/turso-cdc-replication` (ephpm/ephpm PR #186)
-   — cluster channel v1 + Turso CDC replication.
+   — cluster channel v1 + Turso CDC replication. The fixture requires
+   the two plumbing fixes surfaced by an earlier Phase C run of this
+   demo (`bc24b2a` — URL-form primary-address parse + wildcard
+   advertise refusal; `41a3726` — cross-endpoint election test). If
+   you're building against an older commit of the branch, forward
+   replication will silently never open.
 2. **litewire** on branch `fix/mysql-frontend-framework-compat`
    (ephpm/litewire PR #11) — nine WordPress/Laravel MySQL wire-compat gaps.
 3. **litewire** local edit disabling the pragma-TVF heal:
@@ -48,17 +53,20 @@ with the heal-off edit applied.
 ./scripts/build-binary.sh
 ```
 
-That runs `cargo xtask release 8.4 --no-sqld` inside WSL Ubuntu against
-the worktree at `/mnt/c/Users/luthe/ephpm-worktrees/cluster-e2e` and
-copies the resulting `ephpm` into `./bin/`.
+That runs `cargo xtask release 8.4` inside WSL Ubuntu against the
+worktree at `/mnt/c/Users/luthe/ephpm-worktrees/cluster-e2e` and copies
+the resulting `ephpm` into `./bin/`.
 
-`--no-sqld` is intentional — this demo uses `engine = "turso"` + CDC
-replication, not the sqld sidecar path (sqld is the *production*
-clustered default; Turso is Phase 2 experimental scaffolding).
+**Note:** we intentionally do NOT pass `--no-sqld` here even though the
+mode-turso-cdc path doesn't need sqld. The same binary drives BOTH
+modes of the bench (mode-turso-cdc AND mode-sqld — see README for the
+comparison), and building without sqld would make mode-sqld unable to
+spawn its replication sidecar. Cost: an extra ~35 MB inside the binary
+that mode-turso-cdc happens to never open.
 
 Time budget on a decent laptop: ~20-40 min from a cold cache
-(downloads: PHP SDK ~90 MB + turso source pull; then a full release
-build with `lto = "fat"`).
+(downloads: PHP SDK ~90 MB + sqld v0.24.32 + turso source pull; then a
+full release build with `lto = "fat"`).
 
 ## Unwinding when #7855 lands
 

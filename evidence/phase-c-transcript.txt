@@ -1,156 +1,224 @@
 ================================================================================
-Phase C — actual bring-up transcript.
+Phase C — second bring-up transcript (POST plumbing-fix).
 
 Host: Windows 11 + podman-machine (WSL2, podman 5.8.1).
-Build: bin/ephpm compiled from ephpm-worktrees/cluster-e2e (feat/turso-cdc-replication)
-       + local litewire (fix/mysql-frontend-framework-compat + heal-off) +
-       turso@fix/pragma-vtab-txn-state (upstream #7855).
-       All four UPSTREAM_PENDING_7855 marker sites applied. --no-sqld.
+Build: bin/ephpm compiled from ephpm-worktrees/cluster-e2e
+       (feat/turso-cdc-replication @ 41a3726 — includes bc24b2a plumbing
+       fix + 41a3726 cross-endpoint election test)
+       + local litewire (fix/mysql-frontend-framework-compat + heal-off)
+       + turso@fix/pragma-vtab-txn-state (upstream #7855).
+       All four UPSTREAM_PENDING_7855 marker sites applied.
+       sqld IS embedded (rebuilt without --no-sqld) so the same binary
+       drives both modes of the bench comparison.
 
 ================================================================================
-1. Cluster bring-up
+1. Cluster bring-up (mode-turso-cdc)
 ================================================================================
 
-$ podman ps --format "{{.Names}} {{.Status}} {{.Ports}}" | grep ephpm
-ephpm-a Up 8 seconds  0.0.0.0:13306->3306/tcp, 0.0.0.0:18100->8080/tcp, 7947/tcp, 8094/tcp, 8093/udp
-ephpm-b Up 7 seconds  0.0.0.0:13307->3306/tcp, 0.0.0.0:18200->8080/tcp, 7947/tcp, 8094/tcp, 8093/udp
+$ scripts/up.sh turso-cdc
+==> Creating podman network cluster-e2e-net (10.89.42.0/24)...
+==> Starting node-a (mode: turso-cdc, IP 10.89.42.10)...
+==> Waiting 8s for node-a to claim primary before starting node-b...
+==> Starting node-b (mode: turso-cdc, IP 10.89.42.11)...
+==> Waiting for /_ephpm/health on both nodes...
+  node on :18100 ready
+  node on :18200 ready
 
-$ curl -s http://127.0.0.1:18100/_ephpm/health
-{"status":"ok"}
-$ curl -s http://127.0.0.1:18200/_ephpm/health
-{"status":"ok"}
+Node-a startup (relevant lines):
+  INFO ephpm_cluster::node: gossip started node_id=node-a
+    listen_addr=10.89.42.10:8093 seeds=["10.89.42.11:8093"] encrypted=true
+  INFO ephpm_cluster::cluster_channel: cluster channel: listener bound
+    (opt-in features active) listen_addr=10.89.42.10:8094 cdc=true
+  INFO ephpm_cluster::sqlite_election: elected as SQLite primary
+    node_id=node-a
+  INFO ephpm_server::turso_cdc: CDC primary: tail loop starting
 
-ephpm-a startup log (key lines):
-  INFO ephpm_cluster::node: gossip started node_id=node-a listen_addr=0.0.0.0:8093 seeds=["ephpm-b:8093"] encrypted=true
-  INFO ephpm_cluster::cluster_channel: cluster channel: listener bound (opt-in features active) listen_addr=0.0.0.0:8094 cdc=true
-  INFO ephpm_cluster::kv_data_plane: KV data plane listening addr=0.0.0.0:7947 encrypted=true
-  WARN ephpm_server::turso_cdc: starting EXPERIMENTAL Phase 2 CDC-native SQLite replication over the cluster channel...
-  INFO ephpm_cluster::sqlite_election: elected as SQLite primary node_id=node-a
-  INFO litewire_mysql: MySQL frontend listening listen=0.0.0.0:3306
+Node-b startup (after 8s stagger):
+  INFO ephpm_cluster::node: gossip started node_id=node-b
+    listen_addr=10.89.42.11:8093 seeds=["10.89.42.10:8093"]
+  INFO ephpm_cluster::sqlite_election: elected as SQLite primary node_id=node-b
+    ^^^ initial bootstrap (each node calls itself primary before gossip
+    finishes exchanging state). Node-b then discovers node-a via gossip
+    and demotes on the next election tick (~5s TTL):
+  INFO ephpm_cluster::sqlite_election: SQLite election: role changed
+    old=Primary new=Replica { primary_grpc_url: "http://10.89.42.10:8094" }
+  INFO ephpm_server::turso_cdc: CDC replication: role change detected
+    new_role=Replica { primary_addr: 10.89.42.10:8094 }
+  INFO ephpm_server::turso_cdc: CDC replica: channel stream open
+    primary=10.89.42.10:8094
+
+The plumbing fix (ephpm@bc24b2a) is doing exactly its job here:
+  - `http://<addr>` from sqlite_election parses cleanly into
+    `SocketAddr 10.89.42.10:8094` — no more `invalid socket address
+    syntax` panic that the pre-fix run hit.
+  - The published address is a specific IP, not `0.0.0.0`, because we
+    bind [cluster] to the static container IP — see configs/mode-*/*.toml.
+
+Persistent noise (documented Phase D item #0.5): the tail loop starts
+before any wire session issues `PRAGMA capture_data_changes_conn('full')`,
+so both nodes spam
+  ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error:
+    Parse error: no such table: turso_cdc
+at ~10 Hz until the first PHP request lands. Cosmetic (the loop
+recovers on the first successful poll), user-hostile.
 
 ================================================================================
-2. WordPress install through node-a
+2. WordPress install through node-a (primary)
 ================================================================================
 
-$ podman run --rm --network cluster-e2e-net -v .../wp-html:/var/www/html \
-    -w /var/www/html --entrypoint bash docker.io/library/wordpress:cli -c \
-    "php -d memory_limit=512M /usr/local/bin/wp --allow-root core install \
-     --url=http://127.0.0.1:18100 --title='cluster-e2e demo' \
-     --admin_user=admin --admin_password=admin --admin_email=admin@example.com \
-     --skip-email"
-
-... two non-fatal SQL errors on transient-cleanup ...
-    WordPress database error SQLite error: near "a": syntax error for query
-    DELETE a, b FROM wp_options a, wp_options b WHERE a.option_name LIKE ...
-    (MySQL-specific multi-table DELETE syntax not translated by litewire)
-
-Success: WordPress installed successfully.
-
-$ php -d memory_limit=512M wp option get siteurl   # via node-a MySQL frontend
-http://127.0.0.1:18100
+$ scripts/wp-install.sh
+==> wp core download..                            Success: WordPress downloaded.
+==> wp config create (host = ephpm-a:3306)...     Success.
+==> wp db create...                               (idempotent path fails on
+                                                   sqlite parse of `CREATE
+                                                   DATABASE ... DEFAULT CHARSET`
+                                                   — expected, ignored.)
+==> wp core install...
+   ... two non-fatal SQL errors on transient-cleanup ...
+   WordPress database error SQLite error: near "a": syntax error for query
+     DELETE a, b FROM wp_options a, wp_options b WHERE a.option_name LIKE ...
+     (MySQL multi-table DELETE syntax not translated by litewire — same as
+     the pre-fix run; not new to this exercise.)
+   Success: WordPress installed successfully.
 
 $ curl -s -o /dev/null -w "HTTP %{http_code}\n" http://127.0.0.1:18100/
 HTTP 200
 
-*** WordPress install through node-a: WORKS. ***
-*** turso#7855 + heal-off is sufficient for dbDelta to complete. ***
+*** WordPress install through node-a: WORKS (unchanged from pre-fix). ***
 
 ================================================================================
-3. Read the same siteurl via node-b: FAIL
+3. Replication check (scripts/replicate-check.sh turso-cdc)
 ================================================================================
 
-$ wp config set DB_HOST 'ephpm-b:3306' --type=constant
-Success: Updated the constant 'DB_HOST' in the 'wp-config.php' file...
+Test 1: siteurl on both nodes
+  node-a: http://127.0.0.1:18100
+  node-b: http://127.0.0.1:18100
+  → PASS. wp_options.siteurl replicated from node-a's install to node-b's
+    Turso engine via the CDC stream.
 
-$ php -d memory_limit=512M wp option get siteurl   # via node-b MySQL frontend
-Error: The site you have requested is not installed.
-Your table prefix is 'wp_'. Found installations with table prefix:
-  __turso_internal_seq___turso_internal_autoincrement_tu, tu, turso_cdc_.
-Or, run `wp core install` to create database tables.
+Test 2: single write on node-a, poll node-b
+  post created on node-a, appeared on node-b in ~13976ms.
 
-Only Turso's internal metadata tables exist on node-b. The WordPress
-tables that were created on node-a during install DID NOT replicate.
+Test 3: 50 sequential writes, replication-lag distribution on node-b
+  n=50  p50=13068ms  p99=17561ms
+  → 50/50 posts replicated. Lag is ~13 seconds median, ~17.5s p99.
 
-================================================================================
-4. Why: two bugs surfaced in ephpm feat/turso-cdc-replication
-================================================================================
+Machine-readable summary:
+  REPLCHECK mode=turso-cdc siteurl_ab=PASS post_lag_ms=13976
+            p50_ms=13068 p99_ms=17561 samples=50
 
-a) Snapshot bootstrap is not implemented (documented as Phase 2.1 in
-   ephpm-server/src/turso_cdc.rs lines 66-72). A fresh replica joining
-   an already-populated primary starts with an empty DB and only sees
-   *forward* writes from the moment its cdc/default stream opens. To
-   demonstrate replication of forward writes, both databases have to
-   start from the same seed (out-of-band file copy, or start both nodes
-   before any writes happen).
+*** Turso CDC replication in a 2-node cluster: END-TO-END WORKING. ***
 
-b) Even the forward path is broken today in the CDC-native mode
-   because:
-
-   b.1) `sqlite_election::ElectedRole::Replica { primary_grpc_url }`
-        is formatted as `http://<addr>` (line 101 and 162 of
-        sqlite_election.rs). This is fine for the sqld gRPC path.
-        But `turso_cdc::elected_to_role` parses that field as a raw
-        `SocketAddr` — which fails on the `http://` scheme. Observed
-        in the logs the moment node-a demoted itself to replica:
-
-        ERROR ephpm_server::turso_cdc: CDC replica: primary address
-          is not a valid SocketAddr: invalid socket address syntax
-          primary=http://0.0.0.0:8094
-
-        Falls back to a bogus 127.0.0.1:0 address that will never
-        connect. The replica loop then spins forever without
-        replicating.
-
-   b.2) The cluster channel advertise address is `channel.listen_addr()`
-        which returns the raw bind spec (`0.0.0.0:8094` in our config).
-        `0.0.0.0` is not a routable dial target from another node —
-        even if the SocketAddr parse worked, replicas would try to
-        connect to 0.0.0.0 (loopback of the wrong host).
-
-   b.3) Related bootstrap noise: the CDC tail loop starts before any
-        wire session has enabled `capture_data_changes_conn`, so
-        `SELECT ... FROM turso_cdc` fails with "no such table"
-        ~10 times per second until the first PHP request through
-        the wire frontend creates it.
-
-   Fixing b.1 and b.2 alone (make `turso_cdc::elected_to_role` accept
-   either a bare `SocketAddr` or a `http://<addr>` prefix, AND make
-   the advertise address a real routable name — probably the gossip
-   `advertise_addr` if we add one, or fall back to `<container name>:port`)
-   would enable forward replication and let the rest of Phase C run.
+Caveat: the ~13s p50 lag is the point where forward CDC pulls from the
+primary's `turso_cdc` table, batches on the wire, and applies on the
+replica. It is not close to sqld's WAL-frame speed. That gap is the
+whole reason mode-sqld exists as the comparison — see §5.
 
 ================================================================================
-5. Failover test: not run
+4. Difference from the pre-fix run
 ================================================================================
 
-Since forward replication doesn't yet work in this configuration, the
-kill-primary test would be measuring a broken system. Not run.
+Pre-fix (archive-pre-plumbing-fix/phase-c-transcript.txt), Test 1:
+  node-a: http://127.0.0.1:18100
+  node-b: Error: The site you have requested is not installed.
+          Your table prefix is 'wp_'. Found installations with table prefix:
+            __turso_internal_seq___turso_internal_autoincrement_tu, tu,
+            turso_cdc_.
+  → forward CDC replication silently never opened a stream, per bugs
+    b.1 (URL-form parse) and b.2 (wildcard advertise) in
+    archive-pre-plumbing-fix/phase-c-transcript.txt §4.
+
+Post-fix (this run):
+  Same physical topology, same configs (modulo static container IPs so
+  advertise_addr has a routable fallback). Everything just works.
 
 ================================================================================
-6. What Phase A already proved (as a reminder)
+5. mode-sqld (attempted, blocked by an ephpm-sqld CLI construction bug)
 ================================================================================
 
-- litewire-turso pragma-then-write regression test passes with heal
-  off + turso#7855 applied (evidence/phase-a-transcript.txt).
-- WordPress `core install` DID complete on the primary — an end-to-end
-  proof that the pragma-TVF phantom-txn incident is closed by #7855.
-  dbDelta writes are committed and visible immediately; a follow-up
-  `wp option get siteurl` returns the installed value.
+$ scripts/up.sh sqld  → cluster boots
+                     → sqld sidecar spawns on both nodes as Primary
+                     → gossip discovers peer, election picks node-a
+                     → node-b's ephpm-sqld tries to restart sqld as Replica
+
+Log excerpt from node-b (evidence/sqld-mode-startup-failure.log):
+  INFO ephpm_cluster::sqlite_election: SQLite election: role changed
+    old=Primary new=Replica { primary_grpc_url: "http://10.89.42.10:5001" }
+    (the URL is correctly resolved now — plumbing fix works for sqld too)
+  INFO ephpm_sqld: restarting sqld with new role old_role=Primary
+    new_role=Replica { primary_grpc_url: "http://10.89.42.10:5001" }
+  sqld:  error: the argument '--grpc-listen-addr <GRPC_LISTEN_ADDR>'
+         cannot be used with '--primary-grpc-url <PRIMARY_GRPC_URL>'
+
+ROOT CAUSE (a distinct bug from the CDC plumbing ones surfaced earlier):
+  crates/ephpm-sqld/src/lib.rs::spawn_child ALWAYS passes
+  `--grpc-listen-addr`, even when role = Replica. sqld's CLI rejects
+  the combination (Replicas dial the primary; they don't listen for
+  incoming replication clients).
+
+Fix would be a one-line change in ephpm-sqld/src/lib.rs — omit
+`--grpc-listen-addr` in the Replica branch. Per the brief, this
+fixture does not touch ephpm; the bug is documented here and in
+README §"Phase D — honesty checklist".
+
+Consequence for this chapter: **no head-to-head sqld numbers**. The
+mode-sqld config is complete and correct at the fixture layer; when
+the ephpm-sqld CLI construction is fixed, running `scripts/up.sh sqld
+&& scripts/wp-install.sh && scripts/replicate-check.sh sqld` should
+just work.
+
+================================================================================
+6. Benchmark results (mode-turso-cdc only — see §5 for why)
+================================================================================
+
+Rig: single Windows 11 host + podman-machine WSL2, all containers on
+the same podman network (loopback path), ephpm-a on 10.89.42.10,
+ephpm-b on 10.89.42.11, client-side load (oha, wp-cli) also in
+containers on the same network. Ephemerd runner fleet was OFF during
+this run so no CPU contention from CI jobs.
+
+Install-time (`wp core install` wall clock on the primary, fresh
+docroot + fresh Turso engine):
+  iter 1: 64530ms  install=PASS  homepage_http=200
+
+Read-heavy (oha, 20s duration per data point, rendered WP home page
+through node-a; JSON in bench/results/mode-turso-cdc/read/iter-1-c*.json):
+  c=1   rps=1.60   p50=628ms   p99=718ms    success=100.0%
+  c=4   rps=12.40  p50=336ms   p99=423ms    success=100.0%
+  c=16  rps=26.25  p50=576ms   p99=1735ms   success=100.0%
+  c=64  rps=34.44  p50=1640ms  p99=6622ms   success=100.0%
+
+Write-heavy (wp post create round-robin loop, N clients × 5 posts each;
+see Phase D honesty item #9 for why serial round-robin instead of true-
+parallel):
+  c=1  : write_rps=0.20  replica_catchup_ms=5695  visible=5/5
+  c=4  : write_rps=0.20  replica_catchup_ms=7198  visible=20/20
+  c=16 : write_rps=0.19  replica_catchup_ms=4608  visible=80/80
+  → all 105 writes replicated within 4.6-7.2s of the last write on
+    the primary; zero drops.
 
 ================================================================================
 VERDICT
 ================================================================================
 
-Phase A: PASS (definitive) — turso#7855 closes the ePHPm incident.
-Phase B: PASS — cluster of two ephpm containers boots, elects a primary,
-                stands up MySQL wire + HTTP + cluster channel + KV plane.
-Phase C: PARTIAL — WordPress installs on the primary (pragma-TVF fix
-                   confirmed at the app layer), but data does NOT
-                   replicate to the replica in this configuration. See
-                   §4 for the two concrete bugs (address encoding
-                   mismatch + wildcard advertise) that block forward
-                   replication. Snapshot bootstrap for an initially-
-                   empty replica is a separately known Phase 2.1 gap.
-Phase D: See README §"Phase D — honesty checklist". The two turso_cdc
-         bugs above are added to it below.
+Phase A: PASS (unchanged from the pre-fix run) — turso#7855 closes the
+         ePHPm pragma-TVF phantom-txn incident. evidence/phase-a-transcript.txt.
+
+Phase B: PASS — cluster of two ephpm containers boots in both modes.
+         Static container IPs are required by both modes' address
+         plumbing (turso-cdc: cluster.channel advertise; sqld: election
+         KV grpc_addr). Staggered startup avoids the split-brain
+         self-election window.
+
+Phase C (turso-cdc): PASS — WordPress installs on the primary, siteurl
+         and posts replicate to the replica end-to-end. p50 lag ~13s,
+         p99 ~17.5s. This is the story that was documented as broken
+         in the pre-fix transcript.
+
+Phase C (sqld): BLOCKED — ephpm-sqld/src/lib.rs::spawn_child unconditionally
+         passes --grpc-listen-addr on the Replica branch, which sqld
+         rejects. One-line ephpm fix needed. Documented in §5 above,
+         evidence/sqld-mode-startup-failure.log.
+
+Phase D: See README §"Phase D — honesty checklist".
 ================================================================================

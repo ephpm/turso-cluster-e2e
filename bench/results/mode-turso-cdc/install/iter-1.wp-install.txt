@@ -1,0 +1,26 @@
+==> Removing prior wp-runner if present...
+==> wp core download...
+Downloading WordPress 7.0.1 (en_US)...
+md5 hash verified: 72f088c6130015465689304d44060581
+Success: WordPress downloaded.
+==> wp config create (host = ephpm-a:3306)...
+Success: Generated 'wp-config.php' file.
+==> wp db create (idempotent — ignore 'already exists')...
+WARNING: option --ssl-verify-server-cert is disabled, because of an insecure passwordless login.
+--------------
+CREATE DATABASE `wordpress` DEFAULT CHARSET `utf8`
+--------------
+
+ERROR 1064 (42000) at line 1: SQL parse error: sql parser error: Expected: end of statement, found: DEFAULT at Line: 1, Column: 29
+==> wp core install...
+[16-Jul-2026 02:51:05 UTC] WordPress database error SQLite error: near "a": syntax error for query DELETE a, b FROM wp_options a, wp_options b
+			WHERE a.option_name LIKE '\\_transient\\_%'
+			AND a.option_name NOT LIKE '\\_transient\\_timeout\\_%'
+			AND b.option_name = CONCAT( '_transient_timeout_', SUBSTRING( a.option_name, 12 ) )
+			AND b.option_value < 1784170265 made by include('phar:///usr/local/bin/wp/php/boot-phar.php'), include('phar:///usr/local/bin/wp/vendor/wp-cli/wp-cli/php/wp-cli.php'), WP_CLI\bootstrap, WP_CLI\Bootstrap\LaunchRunner->process, WP_CLI\Runner->start, WP_CLI\Runner->run_command_and_exit, WP_CLI\Runner->run_command, WP_CLI\Dispatcher\Subcommand->invoke, call_user_func, WP_CLI\Dispatcher\CommandFactory::WP_CLI\Dispatcher\{closure}, call_user_func, Core_Command->install, Core_Command->do_install, wp_install, populate_options, delete_expired_transients
+[16-Jul-2026 02:51:05 UTC] WordPress database error SQLite error: near "a": syntax error for query DELETE a, b FROM wp_options a, wp_options b
+				WHERE a.option_name LIKE '\\_site\\_transient\\_%'
+				AND a.option_name NOT LIKE '\\_site\\_transient\\_timeout\\_%'
+				AND b.option_name = CONCAT( '_site_transient_timeout_', SUBSTRING( a.option_name, 17 ) )
+				AND b.option_value < 1784170265 made by include('phar:///usr/local/bin/wp/php/boot-phar.php'), include('phar:///usr/local/bin/wp/vendor/wp-cli/wp-cli/php/wp-cli.php'), WP_CLI\bootstrap, WP_CLI\Bootstrap\LaunchRunner->process, WP_CLI\Runner->start, WP_CLI\Runner->run_command_and_exit, WP_CLI\Runner->run_command, WP_CLI\Dispatcher\Subcommand->invoke, call_user_func, WP_CLI\Dispatcher\CommandFactory::WP_CLI\Dispatcher\{closure}, call_user_func, Core_Command->install, Core_Command->do_install, wp_install, populate_options, delete_expired_transients
+Success: WordPress installed successfully.

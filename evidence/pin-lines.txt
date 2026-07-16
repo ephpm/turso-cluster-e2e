@@ -1,14 +1,16 @@
 # Every pin/patch that would need to be reversed once
 # tursodatabase/turso#7855 lands upstream AND ephpm/litewire#11 merges.
 # Grep for UPSTREAM_PENDING_7855 in ephpm + litewire to find every hit.
+#
+# THIS FIXTURE ADDS TO the picture below. See "In-fixture" section.
 
-# --- litewire/Cargo.toml (feat: `[patch.crates-io]` block, lines 78-80) ---
+# --- litewire/Cargo.toml (feature: `[patch.crates-io]` block, appended) ---
 # TEMP (verification of tursodatabase/turso#7855 - do not commit):
 [patch.crates-io]
 turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
 
 # --- litewire/crates/litewire-turso/src/lib.rs, line 346 ---
-# CURRENT (heal disabled):
+# CURRENT (heal disabled — the "does #7855 actually close our incident?" test):
 fn sql_uses_pragma_tvf(sql: &str) -> bool {
     false // TEMP: heal disabled to verify upstream fix #7855
 }
@@ -26,6 +28,17 @@ litewire = { path = "../../litewire/crates/litewire" }
 turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vtab-txn-state" }
 # --- end UPSTREAM_PENDING_7855 ---
 
+# --- ephpm-worktrees/cluster-e2e (checked out to feat/turso-cdc-replication @ 41a3726) ---
+# The fixture depends on TWO plumbing commits that must be in the built
+# ephpm binary. If either is missing, forward CDC replication silently
+# never reaches the replica:
+#   - bc24b2a  fix(turso-cdc): replication plumbing — URL-form parse +
+#              wildcard advertise
+#   - 41a3726  test(turso-cdc): cross-endpoint two-node integration for
+#              real election
+# These land on ephpm main as part of PR #186 (feat/turso-cdc-replication).
+# After #186 merges, the fixture just needs `main` — no pinning.
+
 # --- what stays in place after unwind ---
 # 1. Bump `litewire = { rev = "..." }` in ephpm/Cargo.toml to the merge
 #    commit of litewire#11 on litewire main. Then `cargo update -p litewire`.
@@ -34,3 +47,7 @@ turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vt
 # 3. Delete the whole `[patch.crates-io]` block in litewire/Cargo.toml.
 # 4. Delete the `sql_uses_pragma_tvf` function AND all its call sites
 #    in crates/litewire-turso/src/lib.rs — the heal is no longer needed.
+# 5. Delete the UPSTREAM_PENDING_7855 patch block in ephpm-worktrees/
+#    cluster-e2e/Cargo.toml — after ephpm's `litewire` pin is bumped and
+#    the turso crate is updated on crates.io, the patch is dead weight.
+# 6. Merge ephpm PR #186 (feat/turso-cdc-replication) into main.

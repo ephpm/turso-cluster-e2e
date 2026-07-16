@@ -1,0 +1,43 @@
+# ePHPm cluster node B — mode: turso-cdc.
+# See node-a.toml for the mode explanation. Only node_id, bind IP, and
+# join seed differ.
+
+[server]
+listen = "0.0.0.0:8080"
+document_root = "/var/www/html"
+index_files = ["index.php", "index.html"]
+
+[server.request]
+trusted_hosts = ["ephpm-a", "ephpm-b", "127.0.0.1", "127.0.0.1:18100", "127.0.0.1:18200", "localhost"]
+
+[server.metrics]
+enabled = true
+
+[php]
+mode = "fpm"
+max_execution_time = 60
+memory_limit = "256M"
+
+[db.sqlite]
+path = "/var/lib/ephpm/wordpress.db"
+engine = "turso"
+
+[db.sqlite.proxy]
+mysql_listen = "0.0.0.0:3306"
+
+[db.sqlite.replication]
+cdc_experimental = true
+
+[cluster]
+enabled = true
+bind = "10.89.42.11:8093"
+join = ["10.89.42.10:8093"]
+node_id = "node-b"
+cluster_id = "cluster-e2e"
+secret = "cluster-e2e-secret-do-not-use-in-prod-b7e4d3f0"
+
+[cluster.kv]
+data_port = 7947
+
+[cluster.channel]
+listen = "10.89.42.11:8094"

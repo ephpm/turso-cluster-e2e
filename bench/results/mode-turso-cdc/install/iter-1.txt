@@ -1,0 +1,5 @@
+mode=turso-cdc
+iter=1
+wall_ms=64530
+install=PASS
+homepage_http=200

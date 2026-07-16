@@ -1,0 +1,43 @@
+Headline: turso-cdc read-heavy scaling (mode-sqld blocked, see README §"Phase C — sqld")
+
+  rps    p50 (ms)          2xx %
+  ▲                        ▲
+  |         ┌── 34.4       | ████████████████████ 100  c=64
+  |         │              |
+  |     ┌── 26.3           | ████████████████████ 100  c=16
+  |     │                  |
+  |     ┌── 12.4           | ████████████████████ 100  c=4
+  |     │                  |
+  |  ── 1.6                | ████████████████████ 100  c=1
+  └────────────────────►   └─────────────────────►
+     c=1 c=4 c=16 c=64        c=1 c=4 c=16 c=64
+
+  p50 (ms)                 p99 (ms)
+  ▲                        ▲
+  |         ┌── 1640       |         ┌── 6622    (long tail at c=64)
+  |         │              |         │
+  |     ┌── 576            |     ┌── 1735
+  |     ┌── 336            |     ┌── 718 (c=1)
+  |     ┌── 628 (c=1)      |     ┌── 423
+  └────────────────────►   └────────────────────►
+     c=1 c=4 c=16 c=64        c=1 c=4 c=16 c=64
+
+Read the trend:
+  * c=1 → c=4 : per-connection latency actually drops (336 vs 628 ms).
+                Interpretation: the 1st connection was paying opcache-
+                cold cost that later concurrency amortises.
+  * c=4 → c=16: throughput continues to scale linearly (~2x); p50 rises
+                (336 → 576 ms) as the primary saturates.
+  * c=16 → c=64: throughput ceiling is here (~34 rps, only +30% over
+                c=16). p50 and p99 blow out (576 → 1640 ms p50;
+                1735 → 6622 ms p99). Success stays 100%.
+  * 100% 2xx across the board — no rate-limiter tainting, no 5xx from
+    the primary under load.
+
+Write-heavy trend (mode-turso-cdc only, see bench/results/mode-turso-cdc/write/):
+  Each write commit on the primary is ~4-5 s wall clock through
+  wp-cli → MySQL wire → litewire → Turso. Replication catchup on
+  node-b is separately ~5-15 s depending on batch size. Both are
+  ballpark-not-latency-bench numbers — the story is functional
+  correctness (visible_on_replica == total_posts), not µs-tight
+  throughput.

@@ -1,5 +1,6 @@
-# ePHPm cluster node B — same shape as node-a, different node_id and
-# gossip seed pointing at the peer.
+# ePHPm cluster node B — mode: sqld.
+# See node-a.toml for the mode explanation. Only node_id, bind IP, and
+# join seed differ.
 
 [server]
 listen = "0.0.0.0:8080"
@@ -19,24 +20,26 @@ memory_limit = "256M"
 
 [db.sqlite]
 path = "/var/lib/ephpm/wordpress.db"
-engine = "turso"
 
 [db.sqlite.proxy]
 mysql_listen = "0.0.0.0:3306"
 
+[db.sqlite.sqld]
+http_listen = "127.0.0.1:8081"
+# Static container IP so the election-published address is routable
+# from peers (see node-a.toml for why).
+grpc_listen = "10.89.42.11:5001"
+
 [db.sqlite.replication]
-cdc_experimental = true
+role = "auto"
 
 [cluster]
 enabled = true
-bind = "0.0.0.0:8093"
-join = ["ephpm-a:8093"]
+bind = "10.89.42.11:8093"
+join = ["10.89.42.10:8093"]
 node_id = "node-b"
 cluster_id = "cluster-e2e"
 secret = "cluster-e2e-secret-do-not-use-in-prod-b7e4d3f0"
 
 [cluster.kv]
 data_port = 7947
-
-[cluster.channel]
-listen = "0.0.0.0:8094"

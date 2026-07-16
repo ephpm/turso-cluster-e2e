@@ -1,0 +1,66 @@
+# ePHPm cluster node A — mode: sqld.
+#
+# Same two-node topology as mode-turso-cdc but with the shipping default
+# clustered-SQLite path: rusqlite in-process for reads, sqld sidecar
+# spawned as a child process for replication, WAL frames streamed over
+# sqld's gRPC channel between primary and replicas. This is the mode
+# ephpm ships as production-supported today.
+#
+# The engine key is omitted so it defaults to "sqlite" (rusqlite). The
+# [cluster] block plus replication.role = "auto" triggers
+# `is_clustered_sqlite` → `start_clustered_sqlite` → sqld child process.
+# See crates/ephpm-server/src/lib.rs::is_clustered_sqlite.
+#
+# Same static-IP treatment as mode-turso-cdc so cluster address
+# advertisement is routable.
+
+[server]
+listen = "0.0.0.0:8080"
+document_root = "/var/www/html"
+index_files = ["index.php", "index.html"]
+
+[server.request]
+trusted_hosts = ["ephpm-a", "ephpm-b", "127.0.0.1", "127.0.0.1:18100", "127.0.0.1:18200", "localhost"]
+
+[server.metrics]
+enabled = true
+
+[php]
+mode = "fpm"
+max_execution_time = 60
+memory_limit = "256M"
+
+[db.sqlite]
+# engine omitted → defaults to "sqlite" (rusqlite in-process reads,
+# sqld sidecar for writes/replication when clustered).
+path = "/var/lib/ephpm/wordpress.db"
+
+[db.sqlite.proxy]
+mysql_listen = "0.0.0.0:3306"
+
+[db.sqlite.sqld]
+# Where litewire's rusqlite backend proxies writes to sqld. Container-
+# internal only — no host mapping.
+http_listen = "127.0.0.1:8081"
+# Inter-node replication (WAL frame streaming). The election publishes
+# this address verbatim into the gossip KV, so it MUST be routable from
+# peer nodes. `0.0.0.0` would make replicas dial `http://0.0.0.0:5001`
+# on their local stack (refused). Same reasoning as the [cluster] bind
+# / [cluster.channel] listen constraint on the turso-cdc path.
+grpc_listen = "10.89.42.10:5001"
+
+[db.sqlite.replication]
+# "auto" + [cluster].enabled = true → cluster elects, sqld runs in
+# whichever role the election assigns.
+role = "auto"
+
+[cluster]
+enabled = true
+bind = "10.89.42.10:8093"
+join = ["10.89.42.11:8093"]
+node_id = "node-a"
+cluster_id = "cluster-e2e"
+secret = "cluster-e2e-secret-do-not-use-in-prod-b7e4d3f0"
+
+[cluster.kv]
+data_port = 7947

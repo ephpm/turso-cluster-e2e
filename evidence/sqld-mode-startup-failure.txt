@@ -1,0 +1,42 @@
+[2m2026-07-16T02:15:52.717037Z[0m [32m INFO[0m [2mephpm[0m[2m:[0m starting ePHPm [3mlisten[0m[2m=[0m0.0.0.0:8080 [3mdocument_root[0m[2m=[0m/var/www/html
+[2m2026-07-16T02:15:52.718067Z[0m [32m INFO[0m [2mephpm[0m[2m:[0m autotune (serve): cpu_quota=unlimited mem=15989MiB (system-total) -> workers=24[host_parallelism] opcache.memory_consumption=512MB memory_limit=642M interned=32MB jit_buffer=64MB (buffer-only, jit off) max_files=20000 realpath=16M/ttl=600 validate_timestamps=0 assertions=-1
+[2m2026-07-16T02:15:52.718101Z[0m [32m INFO[0m [2mephpm[0m[2m:[0m opcache timestamp validation OFF (serve mode); code changes require `ephpm deploy` or `ephpm cache reset`
+[2m2026-07-16T02:15:52.718105Z[0m [33m WARN[0m [2mephpm[0m[2m:[0m opcache timestamp validation is OFF but the RESP listener is disabled ([kv.redis_compat] enabled = false) — `ephpm deploy` / `ephpm cache reset` cannot reach this server, so cached code can only be refreshed by restarting. Enable the RESP listener, or set [php] opcache_validate_timestamps = true.
+[2m2026-07-16T02:15:52.732776Z[0m [32m INFO[0m [2mephpm_php[0m[2m:[0m PHP runtime initialized (libphp linked)
+[2m2026-07-16T02:15:52.737650Z[0m [32m INFO[0m [2mephpm_php[0m[2m:[0m KV store wired to PHP native functions
+[2m2026-07-16T02:15:52.737987Z[0m [32m INFO[0m [2mephpm_cluster::node[0m[2m:[0m gossip started [3mnode_id[0m[2m=[0mnode-b [3mlisten_addr[0m[2m=[0m10.89.42.11:8093 [3mseeds[0m[2m=[0m["10.89.42.10:8093"] [3mcluster_id[0m[2m=[0mcluster-e2e [3mencrypted[0m[2m=[0mtrue
+[2m2026-07-16T02:15:52.738031Z[0m [32m INFO[0m [2mephpm_server[0m[2m:[0m cluster gossip started [3mnode_id[0m[2m=[0mnode-b [3mcluster_id[0m[2m=[0mcluster-e2e
+[2m2026-07-16T02:15:52.738136Z[0m [32m INFO[0m [2mephpm_server[0m[2m:[0m clustered KV replicator installed on local Store [3msmall_key_threshold[0m[2m=[0m512 [3mreplication_factor[0m[2m=[0m2 [3mreplication_mode[0m[2m=[0masync
+[2m2026-07-16T02:15:52.738145Z[0m [32m INFO[0m [2mephpm_cluster::kv_data_plane[0m[2m:[0m KV data plane listening [3maddr[0m[2m=[0m0.0.0.0:7947 [3mencrypted[0m[2m=[0mtrue
+[2m2026-07-16T02:15:52.738236Z[0m [32m INFO[0m [2mephpm_server::router[0m[2m:[0m [opcache] cluster_invalidation enabled — watching opcache:version:<vhost> [3mcluster_enabled[0m[2m=[0mtrue
+[2m2026-07-16T02:15:52.738297Z[0m [32m INFO[0m [2mephpm_server[0m[2m:[0m HTTP listening [3maddr[0m[2m=[0m0.0.0.0:8080
+[2m2026-07-16T02:15:52.739372Z[0m [32m INFO[0m [2mephpm_cluster::sqlite_election[0m[2m:[0m elected as SQLite primary [3mnode_id[0m[2m=[0mnode-b
+[2m2026-07-16T02:15:52.739418Z[0m [32m INFO[0m [2mephpm_cluster::sqlite_election[0m[2m:[0m SQLite election: role changed [3mold[0m[2m=[0mReplica { primary_grpc_url: "" } [3mnew[0m[2m=[0mPrimary
+[2m2026-07-16T02:15:52.793809Z[0m [32m INFO[0m [2mephpm_sqld[0m[2m:[0m sqld process spawned [3mdb[0m[2m=[0m/var/lib/ephpm/wordpress.db [3mhttp[0m[2m=[0m127.0.0.1:8081 [3mgrpc[0m[2m=[0m10.89.42.11:5001 [3mrole[0m[2m=[0mPrimary
+2026-07-16T02:15:52.801675Z  INFO sqld: listening for incoming user HTTP connection on 127.0.0.1:8081
+2026-07-16T02:15:52.801703Z  INFO sqld: listening for incoming gRPC connection on 10.89.42.11:5001
+2026-07-16T02:15:52.864544Z  INFO restore: libsql_server::namespace::meta_store: restoring meta store
+2026-07-16T02:15:52.866159Z  INFO restore: libsql_server::namespace::meta_store: meta store restore completed
+2026-07-16T02:15:52.866995Z  INFO libsql_server: Server sending heartbeat to URL <not supplied> every 30s
+2026-07-16T02:15:52.867286Z  INFO libsql_server::rpc: serving internal rpc server without tls
+2026-07-16T02:15:52.927422Z  INFO create:try_new_primary:make_primary_connection_maker: libsql_server::replication::primary::logger: SQLite autocheckpoint: 1000
+[2m2026-07-16T02:15:52.971327Z[0m [32m INFO[0m [2mephpm_sqld[0m[2m:[0m sqld is healthy
+[2m2026-07-16T02:15:52.971369Z[0m [32m INFO[0m [2mephpm_server[0m[2m:[0m sqld is healthy, starting litewire with Hrana backend [3murl[0m[2m=[0mhttp://127.0.0.1:8081
+[2m2026-07-16T02:15:52.971425Z[0m [32m INFO[0m [2mephpm_server[0m[2m:[0m SQLite MySQL wire protocol enabled (clustered) [3mlisten[0m[2m=[0m0.0.0.0:3306
+[2m2026-07-16T02:15:52.971437Z[0m [32m INFO[0m [2mephpm_server[0m[2m:[0m SQLite election: role changed, restarting sqld [3mnew_role[0m[2m=[0mPrimary
+[2m2026-07-16T02:15:52.971451Z[0m [32m INFO[0m [2mephpm_sqld[0m[2m:[0m restarting sqld with new role [3mold_role[0m[2m=[0mPrimary [3mnew_role[0m[2m=[0mPrimary
+[2m2026-07-16T02:15:52.971614Z[0m [32m INFO[0m [2mlitewire_mysql[0m[2m:[0m MySQL frontend listening [3mlisten[0m[2m=[0m0.0.0.0:3306
+2026-07-16T02:15:52.971706Z  INFO sqld: Got SIGTERM shutdown signal, gracefully shutting down...this may take some time
+2026-07-16T02:15:52.982908Z  INFO libsql_server::namespace::store: namespace `default` deallocated
+2026-07-16T02:15:52.984380Z  INFO libsql_server: sqld was shutdown gracefully. Bye!
+[2m2026-07-16T02:15:52.992007Z[0m [32m INFO[0m [2mephpm_sqld[0m[2m:[0m sqld restarted [3mrole[0m[2m=[0mPrimary
+2026-07-16T02:15:53.001004Z  INFO sqld: listening for incoming user HTTP connection on 127.0.0.1:8081
+2026-07-16T02:15:53.001037Z  INFO sqld: listening for incoming gRPC connection on 10.89.42.11:5001
+2026-07-16T02:15:53.033819Z  INFO restore: libsql_server::namespace::meta_store: restoring meta store
+2026-07-16T02:15:53.034610Z  INFO restore: libsql_server::namespace::meta_store: meta store restore completed
+2026-07-16T02:15:53.035371Z  INFO libsql_server: Server sending heartbeat to URL <not supplied> every 30s
+2026-07-16T02:15:53.035643Z  INFO libsql_server::rpc: serving internal rpc server without tls
+2026-07-16T02:15:53.063956Z  INFO create:try_new_primary:make_primary_connection_maker: libsql_server::replication::primary::logger: SQLite autocheckpoint: 1000
+[2m2026-07-16T02:15:53.099132Z[0m [32m INFO[0m [2mephpm_sqld[0m[2m:[0m sqld is healthy
+---
+-n

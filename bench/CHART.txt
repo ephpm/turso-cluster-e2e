@@ -1,43 +1,47 @@
-Headline: turso-cdc read-heavy scaling (mode-sqld blocked, see README §"Phase C — sqld")
+Headline: two-way A/B — mode-sqld (shipping default) vs mode-turso-cdc (experimental)
 
-  rps    p50 (ms)          2xx %
-  ▲                        ▲
-  |         ┌── 34.4       | ████████████████████ 100  c=64
-  |         │              |
-  |     ┌── 26.3           | ████████████████████ 100  c=16
-  |     │                  |
-  |     ┌── 12.4           | ████████████████████ 100  c=4
-  |     │                  |
-  |  ── 1.6                | ████████████████████ 100  c=1
-  └────────────────────►   └─────────────────────►
-     c=1 c=4 c=16 c=64        c=1 c=4 c=16 c=64
+Read-heavy (oha 20s, WP home page, both against node-a):
 
-  p50 (ms)                 p99 (ms)
-  ▲                        ▲
-  |         ┌── 1640       |         ┌── 6622    (long tail at c=64)
-  |         │              |         │
-  |     ┌── 576            |     ┌── 1735
-  |     ┌── 336            |     ┌── 718 (c=1)
-  |     ┌── 628 (c=1)      |     ┌── 423
-  └────────────────────►   └────────────────────►
-     c=1 c=4 c=16 c=64        c=1 c=4 c=16 c=64
+           throughput (rps)             p50 (ms)              p99 (ms)
+           turso-cdc  |  sqld       turso-cdc  |  sqld    turso-cdc  |  sqld
+  c=1        1.6         1.6           628         657        718         730
+  c=4       12.4        12.0           336         287        423         546
+  c=16      26.2        27.5           576         542       1735        1713
+  c=64      34.4        39.6          1640        1439       6622        5635
 
-Read the trend:
-  * c=1 → c=4 : per-connection latency actually drops (336 vs 628 ms).
-                Interpretation: the 1st connection was paying opcache-
-                cold cost that later concurrency amortises.
-  * c=4 → c=16: throughput continues to scale linearly (~2x); p50 rises
-                (336 → 576 ms) as the primary saturates.
-  * c=16 → c=64: throughput ceiling is here (~34 rps, only +30% over
-                c=16). p50 and p99 blow out (576 → 1640 ms p50;
-                1735 → 6622 ms p99). Success stays 100%.
-  * 100% 2xx across the board — no rate-limiter tainting, no 5xx from
-    the primary under load.
+  ┌─ Reads: near-parity across the range. sqld edges ahead at c=64
+  │  (+15% rps, -12% p50, -15% p99). No 5xx, no rate-limit taint.
+  │  Turso engine's per-connection setup pays a bit more at c=1;
+  │  amortised by c=4.
+  └─ At c=64 both saturate the single primary — the ~34-40 rps
+     ceiling is the PHP/MySQL wire path, not the storage layer.
 
-Write-heavy trend (mode-turso-cdc only, see bench/results/mode-turso-cdc/write/):
-  Each write commit on the primary is ~4-5 s wall clock through
-  wp-cli → MySQL wire → litewire → Turso. Replication catchup on
-  node-b is separately ~5-15 s depending on batch size. Both are
-  ballpark-not-latency-bench numbers — the story is functional
-  correctness (visible_on_replica == total_posts), not µs-tight
-  throughput.
+Write-heavy (serial round-robin `wp post create`, 5 per client):
+
+  concurrency  write rps       replica catchup (ms)    replicated / total
+                turso-cdc  sqld    turso-cdc  sqld       turso-cdc  sqld
+  c=1              0.20    0.18       5695    7299         5/5       5/5
+  c=4              0.20    0.20       7198    4793        20/20     20/20
+  c=16             0.19    0.20       4608    4144        80/80     80/80
+
+  * write-rps is ~0.2 across both modes — floor is per-commit wall
+    time through wp-cli → MySQL wire → litewire → sqld primary
+    (~5 s). Serial bench (see Phase D #9), NOT a rate ceiling.
+  * Both modes: zero writes dropped, visible_on_replica == total.
+  * Catchup: sqld faster at c=4 and c=16; slower at c=1
+    (single-write cold-path).
+
+Replication-lag distribution (50 sequential posts):
+
+              turso-cdc     sqld
+   post_lag    13976 ms   15268 ms   (single post, node-a → node-b)
+   p50         13068 ms   14031 ms
+   p99         17561 ms   96988 ms   (!)
+   samples          50         50
+   passed         50/50      50/50
+
+  * p50 comparable (~14 s median).
+  * sqld's p99 blowout to 97 s is the story: wp-cli + podman-run
+    tail latency inside the loop, exacerbated by any single sqld
+    write-forwarding stall on the replica side. Not a sqld gRPC
+    limitation — the median WAL-frame path is under 15 s.

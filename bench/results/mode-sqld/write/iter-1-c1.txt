@@ -1,0 +1,9 @@
+mode=sqld
+iter=1
+concurrency=1
+posts_per_client=5
+total_posts=5
+write_ms=28230
+write_rps=0.18
+replica_catchup_ms=7299
+visible_on_replica=5

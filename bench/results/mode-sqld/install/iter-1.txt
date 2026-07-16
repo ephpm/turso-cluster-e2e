@@ -1,0 +1,5 @@
+mode=sqld
+iter=1
+wall_ms=64683
+install=PASS
+homepage_http=200

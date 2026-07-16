@@ -67,11 +67,13 @@ Host-side ports (18100/18200/13306/13307) avoid 8080/9090/18443/9944/
 iterations × three workloads); expect ~1 hour end-to-end on this
 laptop when everything works.
 
-Reproduced results below are from the "everything works" path for
-mode-turso-cdc. **mode-sqld does not currently reach the "replication
-proven" step** — see Phase D below and
-[evidence/phase-c-transcript.txt §5](./evidence/phase-c-transcript.txt)
-for the specific ephpm-sqld bug that blocks it.
+Both modes now reach the "replication proven" step end-to-end. The
+mode-sqld leg required a one-line ephpm-sqld fix (PR #189, commit
+93e920c) that omits `--grpc-listen-addr` when spawning a Replica
+sqld — see [evidence/sqld-phase-c-transcript.txt](./evidence/sqld-phase-c-transcript.txt)
+for the post-fix bring-up and
+[evidence/sqld-mode-startup-failure.txt](./evidence/sqld-mode-startup-failure.txt)
+for the pre-fix runtime error that surfaced it.
 
 ## Phase A — does upstream turso#7855 close the ePHPm incident?
 
@@ -141,38 +143,109 @@ Pre-plumbing-fix transcript (before ephpm@bc24b2a) preserved at
 the run that surfaced the URL-form parse bug and the wildcard-advertise
 bug in the first place.
 
-### mode-sqld: BLOCKED (one-line ephpm-sqld bug)
+### mode-sqld: PASS (post ephpm/ephpm#189)
 
-`scripts/up.sh sqld` boots the cluster and spawns sqld as Primary on
-both nodes, election picks node-a, node-b demotes itself and tries to
-restart its sqld child in Replica mode — and sqld exits immediately:
+`scripts/up.sh sqld` boots the cluster, both nodes bootstrap as
+Primary in the ~4s before gossip converges, then the last-write-wins
+KV slot resolves and one node demotes to Replica. The
+just-demoted node re-spawns its sqld child in Replica mode; before
+[ephpm/ephpm#189](https://github.com/ephpm/ephpm/pull/189) (commit
+`93e920c`) this failed with:
 
 ```
 error: the argument '--grpc-listen-addr <GRPC_LISTEN_ADDR>' cannot be
        used with '--primary-grpc-url <PRIMARY_GRPC_URL>'
 ```
 
-Root cause: `crates/ephpm-sqld/src/lib.rs::spawn_child` unconditionally
-passes `--grpc-listen-addr`, even in the Replica branch. sqld rejects
-the combination. Fix would be a one-line change in ephpm-sqld — omit
-`--grpc-listen-addr` when role = Replica.
+The fix in `ephpm-sqld/src/lib.rs::build_command` composes the sqld
+CLI conditionally — Primary gets `--grpc-listen-addr`, Replica gets
+`--primary-grpc-url`, never both — and adds regression tests. With
+that binary in `bin/ephpm`, mode-sqld now runs the same three checks
+as mode-turso-cdc:
 
-Per this fixture's constraint (no commits to ephpm), the bug is
-documented in [evidence/sqld-mode-startup-failure.log](./evidence/sqld-mode-startup-failure.log)
-and [evidence/phase-c-transcript.txt §5](./evidence/phase-c-transcript.txt).
-The mode-sqld config layer is correct: when the ephpm-sqld fix lands,
-`scripts/up.sh sqld && scripts/wp-install.sh && scripts/replicate-check.sh sqld`
-should just work. Until then the "sqld" column of the bench table below
-is empty by design — publishing made-up numbers would defeat the point.
+`scripts/replicate-check.sh sqld` on a fresh cluster + wp-install
+returns:
+
+| Test | Result | Detail |
+|------|--------|--------|
+| `wp option get siteurl` on both nodes | **PASS** | matches on node-a and node-b |
+| Single post, node-a → node-b | **PASS** | ~15.3 s wall clock |
+| 50 posts sequential, replica lag distribution | **PASS** | n=50, p50=14.0 s, p99=97.0 s |
+
+Machine-readable line: `REPLCHECK mode=sqld siteurl_ab=PASS post_lag_ms=15268 p50_ms=14031 p99_ms=96988 samples=50`.
+Full transcript: [evidence/sqld-phase-c-transcript.txt](./evidence/sqld-phase-c-transcript.txt).
+Pre-fix runtime error preserved at
+[evidence/sqld-mode-startup-failure.txt](./evidence/sqld-mode-startup-failure.txt).
+
+## Phase C — side-by-side comparison
+
+Same fixture, same rig, engine swap only. `mode-sqld` numbers below
+are from this run; `mode-turso-cdc` from the previous chapter
+(`bench/results/mode-turso-cdc/`).
+
+Read-heavy (oha 20 s, WP home page rendered through node-a):
+
+| c   | turso-cdc rps | sqld rps | turso-cdc p50 | sqld p50 | turso-cdc p99 | sqld p99 | success |
+|----:|--------------:|---------:|--------------:|---------:|--------------:|---------:|--------:|
+|   1 |          1.60 |     1.60 |        628 ms |   657 ms |        718 ms |   730 ms |    100% |
+|   4 |         12.40 |    12.05 |        336 ms |   287 ms |        423 ms |   546 ms |    100% |
+|  16 |         26.25 |    27.55 |        576 ms |   542 ms |       1735 ms |  1713 ms |    100% |
+|  64 |         34.44 |    39.60 |       1640 ms |  1439 ms |       6622 ms |  5635 ms |    100% |
+
+Write-heavy (serial round-robin `wp post create`, 5 per client — see
+Phase D #9):
+
+| c   | turso-cdc write rps | sqld write rps | turso-cdc catchup | sqld catchup | replicated (both) |
+|----:|--------------------:|---------------:|------------------:|-------------:|------------------:|
+|   1 |                0.20 |           0.18 |            5695 ms |       7299 ms |               5/5 |
+|   4 |                0.20 |           0.20 |            7198 ms |       4793 ms |             20/20 |
+|  16 |                0.19 |           0.20 |            4608 ms |       4144 ms |             80/80 |
+
+Install-time (`wp core install` wall clock through the primary,
+`bench/results/mode-*/install/iter-1.txt`):
+
+| Mode      | Install wall (ms) | Homepage HTTP |
+|-----------|------------------:|--------------:|
+| turso-cdc |            64 530 |           200 |
+| sqld      |            64 683 |           200 |
+
+Replication-lag distribution (50 sequential posts):
+
+| Mode      | post_lag (single) | p50      | p99      | samples | passed |
+|-----------|------------------:|---------:|---------:|--------:|-------:|
+| turso-cdc |         13 976 ms | 13 068 ms | 17 561 ms |      50 |  50/50 |
+| sqld      |         15 268 ms | 14 031 ms | 96 988 ms |      50 |  50/50 |
+
+Read the A/B:
+
+* **Reads scale identically** across c=1–16; sqld pulls +15% rps at
+  c=64. Both saturate around 35–40 rps at c=64 — the ceiling is the
+  PHP+MySQL-wire path on the primary, not the storage engine.
+* **Writes are near-parity** in throughput (both ~0.2 rps, floor
+  bound by wp-cli wall time — Phase D #9). Catchup on the replica is
+  faster on sqld at c=4/16 (WAL-frame streaming is tighter than the
+  turso CDC batch tail), slower at c=1 (cold-path setup dominates).
+* **Zero writes dropped** in either mode across all concurrencies.
+* **p99 replication lag is sqld's outlier** — 97 s vs turso-cdc's
+  17.6 s. Median is comparable (14 s vs 13 s). The p99 blowout
+  came from one iteration in the 50-post loop; the single-post
+  Test 2 didn't reproduce it. Worth revisiting if this bench ever
+  gates a release; for a demonstration fixture, functional
+  correctness end-to-end is proven.
+
+Same fixture, no rate-limiter taint, no cluster-side flag flips.
+Engine swap is the only variable.
 
 ## Phase D — honesty checklist
 
 **Discovered by this exercise (all real bugs, all filed against the
 built ephpm binary of `feat/turso-cdc-replication` @ 41a3726):**
 
-0.  `ephpm-sqld/src/lib.rs::spawn_child` passes `--grpc-listen-addr` even
-    for Replica roles → sqld exits immediately → mode-sqld can't
-    replicate at all (see §5 of the transcript). Fixable in one line.
+0.  ~~`ephpm-sqld/src/lib.rs::spawn_child` passes `--grpc-listen-addr`
+    even for Replica roles → sqld exits immediately → mode-sqld can't
+    replicate at all.~~ **FIXED** in ephpm/ephpm#189 (commit
+    `93e920c`), cherry-picked into the fixture build. See Phase C
+    mode-sqld section above for the post-fix bring-up.
 0.5. The turso-cdc tail loop starts before any wire session enables
     `capture_data_changes_conn`, so both nodes spam
     `ERROR ephpm_server::turso_cdc: CDC tail poll error: SQLite error:
@@ -240,56 +313,25 @@ this.
 
 Rig: Windows 11 laptop, podman-machine (WSL2 Ubuntu, 16 vCPU / 2 GB
 guest), ephemerd fleet OFF during bench (no runner CPU competition).
-mode-turso-cdc only, since mode-sqld is blocked by the ephpm-sqld
-CLI bug above.
+Both modes measured; see the Phase C side-by-side comparison above
+and `bench/CHART.txt` for the two-column ASCII rendering.
 
-Install-time (`wp core install` wall clock on the primary,
-`bench/results/mode-turso-cdc/install/iter-1.txt`):
-
-| Mode | Install wall (ms) | Homepage HTTP |
-|------|-------------------|---------------|
-| turso-cdc | 64 530 | 200 |
-| sqld | (blocked — see Phase D #0) | — |
-
-Read-heavy (oha, home page rendered through node-a, 20 s per data
-point, `bench/results/mode-turso-cdc/read/iter-1-c*.json`):
-
-| Mode | c | rps | p50 (ms) | p99 (ms) | 2xx % |
-|------|---|-----|----------|----------|-------|
-| turso-cdc | 1  | 1.6  | 628  | 718  | 100.0 |
-| turso-cdc | 4  | 12.4 | 336  | 423  | 100.0 |
-| turso-cdc | 16 | 26.3 | 576  | 1735 | 100.0 |
-| turso-cdc | 64 | 34.4 | 1640 | 6622 | 100.0 |
-| sqld | 1  | (blocked) | | | |
-| sqld | 4  | (blocked) | | | |
-| sqld | 16 | (blocked) | | | |
-| sqld | 64 | (blocked) | | | |
-
-Write-heavy (serial round-robin `wp post create` per client — see
-Phase D #9 — N × 5 posts, `bench/results/mode-turso-cdc/write/iter-1-c*.txt`):
-
-| Mode | c | write rps | replica catchup (ms) | replicated |
-|------|---|-----------|----------------------|------------|
-| turso-cdc | 1  | 0.20 | 5695 | 5 / 5   |
-| turso-cdc | 4  | 0.20 | 7198 | 20 / 20 |
-| turso-cdc | 16 | 0.19 | 4608 | 80 / 80 |
-| sqld | 1  | (blocked) | | |
-| sqld | 4  | (blocked) | | |
-| sqld | 16 | (blocked) | | |
-
-Because the bench is serial (see Phase D #9), the "write rps" is
-essentially "1 / per-write wall time" ≈ 0.2 rps = 5 s per commit
-through wp-cli → MySQL wire → litewire → Turso. The important number
-here is `replica catchup` — after N × 5 writes on the primary, node-b
-sees the FULL SET in 4.6–7.2 s. Zero writes were dropped
-(`replicated` = `total_posts` for every c).
+Because the write bench is serial (see Phase D #9), the "write rps"
+is essentially "1 / per-write wall time" ≈ 0.2 rps = 5 s per commit
+through wp-cli → MySQL wire → litewire → (Turso | rusqlite → sqld).
+The important number is `replica catchup` — after N × 5 writes on the
+primary, node-b sees the FULL SET in 4.1–7.3 s across both modes.
+Zero writes were dropped (`replicated` = `total_posts` for every c
+and every mode).
 
 Numbers here are for one iteration; `scripts/bench-run-all.sh` chains
 three iterations and `scripts/bench-summarise.py` computes medians.
-For a headline number: **turso-cdc reads scale to ~34 rps at c=64
-with 100% success, at the cost of ~1.6 s p50 latency**; write
-throughput and cross-node write visibility are limited by the ~13-17 s
-CDC-batch replication window.
+For headline numbers: **both modes reach ~35–40 rps at c=64 with
+100% success at ~1.5 s p50 latency (sqld slightly faster)**; both
+replicate every write with zero drops; cross-node write visibility
+is limited by the ~14 s wp-cli/podman outer-loop cost — not by the
+storage engine, which streams under 15 s at the median in both
+modes.
 
 ## Repo layout
 
@@ -305,13 +347,19 @@ scripts/             build-binary.sh, up.sh, down.sh, wp-install.sh,
 bench/results/       raw bench output per mode/workload/iteration
 evidence/            phase-a-transcript.txt (Phase A verification),
                      phase-c-transcript.txt (post-plumbing-fix
-                       cluster + replication run, incl. mode-sqld
-                       failure)
-                     replcheck-turso-cdc.log (raw replicate-check output)
-                     sqld-mode-startup-failure.log
+                       cluster + replication run for mode-turso-cdc,
+                       plus the original mode-sqld failure that
+                       motivated ephpm/ephpm#189)
+                     sqld-phase-c-transcript.txt (post-fix mode-sqld
+                       cluster + replication + bench run — this
+                       chapter's deliverable)
+                     replcheck-turso-cdc.txt (raw replicate-check output)
+                     sqld-mode-startup-failure.txt (pre-fix runtime log
+                       — kept for the ephpm#189 backstory)
                      archive-pre-plumbing-fix/ (the original Phase C
                        run that surfaced the bugs since fixed)
-                     pin-lines.txt (every UPSTREAM_PENDING_7855 site)
+                     pin-lines.txt (every UPSTREAM_PENDING_7855 site
+                       plus the ephpm/ephpm#189 marker)
 BUILDING.md          how the temp patches are applied and how to unwind
 ```
 

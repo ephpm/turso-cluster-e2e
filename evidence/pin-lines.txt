@@ -39,6 +39,16 @@ turso = { git = "https://github.com/luthermonson/turso", branch = "fix/pragma-vt
 # These land on ephpm main as part of PR #186 (feat/turso-cdc-replication).
 # After #186 merges, the fixture just needs `main` — no pinning.
 
+# --- ephpm/ephpm#189 (cherry-picked into the fixture build) ---
+# fix(sqld): omit --grpc-listen-addr for replicas (commit 93e920c on
+# feat/turso-cdc-replication after 41a3726). Without this, sqld's
+# CLI rejects the arg combination and mode-sqld replicas exit
+# immediately at spawn time. Discovery came from Chapter 1's first
+# sqld leg — see evidence/sqld-mode-startup-failure.txt for the
+# pre-fix runtime error and evidence/sqld-phase-c-transcript.txt
+# for the post-fix successful bring-up. When #189 merges into ephpm
+# main this cherry-pick disappears — the fixture just needs main.
+
 # --- what stays in place after unwind ---
 # 1. Bump `litewire = { rev = "..." }` in ephpm/Cargo.toml to the merge
 #    commit of litewire#11 on litewire main. Then `cargo update -p litewire`.

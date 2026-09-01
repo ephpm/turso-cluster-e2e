@@ -1,3 +1,10 @@
+> **Historical (pre-v0.7.0).** This fixture recorded the two-node sqld-era
+> cluster validation, including the pragma-TVF incident verification
+> (tursodatabase/turso#7855). The sqld sidecar, rusqlite engine, and
+> `cdc_experimental` knob it describes were removed in ePHPm v0.7.0 — see
+> [ephpm/ephpm](https://github.com/ephpm/ephpm) for the current in-process
+> Turso CDC architecture. Kept as the recorded evidence.
+
 # cluster-e2e — clustered SQLite on ePHPm, two ways
 
 Two-node ePHPm cluster fixture with side-by-side comparison of the two
@@ -376,7 +383,3 @@ BUILDING.md          how the temp patches are applied and how to unwind
 MIT. This is a demonstration fixture; the interesting code is upstream
 in [ephpm/ephpm](https://github.com/ephpm/ephpm) and
 [ephpm/litewire](https://github.com/ephpm/litewire).
-
----
-
-*Assembled by Claude Fable.*
